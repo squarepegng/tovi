@@ -1,6 +1,7 @@
 # Tovi production-readiness audit
 
 **Date:** 2026-11-16 · **Branch audited:** `kerf/chat-context` (`8bb649f`), working branch `kerf/production-readiness`
+**Update:** all P0 items below are fixed and verified; see `docs/PRODUCTION-IMPLEMENTATION-REPORT.md`. Statuses here are the state *before* that work.
 **Auditor's stance:** senior engineer / security / tech lead. Nothing is marked COMPLETE because a screen exists; each status says how it was checked.
 
 ---

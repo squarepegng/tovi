@@ -1,7 +1,7 @@
 # Tovi: the complete brief for the next agent
 
 **Read this first, then `CLAUDE.md` (product decisions, design tokens, PRD links), then `CHECKLIST.md` (every feature idea with the founder's decision).**
-Last updated: 2026-11-16.
+Last updated: 2026-11-16 (production-readiness P0: see `docs/PRODUCTION-*.md`).
 
 ---
 
@@ -63,7 +63,7 @@ node bin/kerf-home.mjs                         # start page → http://localhost
 - **Open one app directly:** `node bin/kerf.mjs /path/to/app`. It picks Vite or Next.js automatically.
 - **If ports are busy:** `lsof -t -iTCP:4100 -sTCP:LISTEN | xargs kill` (same for 5173…).
 - **Website locally:** `cd website && python3 -m http.server 4300` → http://localhost:4300
-- **Tests:** `cd engine && npm test` → **55 tests, all passing**.
+- **Tests:** `cd engine && npm test` → **71 tests, all passing** (`test/engine.test.mjs` editing, `test/safety.test.mjs` security, crash-safe history and hand off).
 - **End-to-end edit check against a running app:** `node scripts/live-check.mjs http://localhost:5173`
 - **After any engine change:** restart Tovi so Tobi gets the new code. Kill 4100 and the app port, then rerun `kerf-home.mjs`. Tobi often runs it in a Claude terminal tab.
 
@@ -76,9 +76,11 @@ node bin/kerf-home.mjs                         # start page → http://localhost
    - `tailwind.mjs` turns the operation into the right Tailwind class for the project's theme.
    - `edit.mjs` rewrites that one JSX node with Babel + magic-string.
    - If the style really lives elsewhere (a style table, constant, cva variant or `@apply` class), `sources.mjs` finds it and edits it there.
-4. **Remember.** Every edit stores the file contents before and after. Undo, versions, "show before" and restore all come from this history, which is saved in `<app>/.kerf/session.json` (git-ignored via `.git/info/exclude`), along with versions and chat.
+4. **Remember.** Every edit stores the file contents before and after. Undo, versions, "show before" and restore all come from this history, which is saved in `<app>/.kerf/session.json` (git-ignored via `.git/info/exclude`), along with versions and chat. Saves are crash-safe: temp file + rename, the previous save kept as `session.json.bak`, a damaged file moved aside to `session.damaged-<time>.json` and never overwritten. Files Tovi changes temporarily (PR pictures) are recorded as `pending` first and put back on the next start.
 5. **Hand off.** `session.mjs` makes the pull request:
    - Branch `kerf/…`, never `main`.
+   - **Only Tovi's changes are committed:** each edit's before → after is replayed onto the committed file (git merge-file, lines-only patch fallback) and staged directly, so a developer's unsaved work in the same file stays out of the PR. Same-line clashes stop with a plain message. Detached HEAD is refused.
+   - Edits are locked (409) while a hand off runs.
    - Build check and parse check first.
    - Takes before/after pictures of up to 3 changed pages with a hidden Chrome.
    - Pushes the pictures to a separate `tovi-screenshots/<name>` branch, so the code diff stays clean.
@@ -117,6 +119,8 @@ Anything else gets a plain explanation: CRA, Remix, Astro, Gatsby, Tailwind v4, 
 | `src/session.mjs` | Saved history, versions and chat; repo info; `pullRequest()` with build check and pictures |
 | `src/shots.mjs` | Real screenshots via the installed Chrome (puppeteer-core, no download); full-page with a height cap |
 | `src/prshots.mjs` | PR pictures: which pages changed, push the images to the `tovi-screenshots/` side branch, build the Before/After markdown |
+| `src/guard.mjs` | Who may call the local servers: loopback Host, same Origin, JSON only, cross-site refused; `readJson()` with a size cap. Used by the start page and `/__kerf` |
+| `src/paths.mjs` | `insideApp()` (follows links before checking the folder) and `PROTECTED` setup files that free-form code edits never touch |
 | `src/person.mjs`, `prefs.mjs`, `recent.mjs` | The designer's name, theme preference and recent projects, kept in `~/Kerf/` |
 | `editor/index.html`, `editor.js` (~4,600 lines, plain-JS IIFE, state in `S`), `editor.css` (~1,700 lines; later override blocks are appended at the end) | The entire editor UI |
 | `test/engine.test.mjs` | 55 engine tests |
@@ -129,6 +133,12 @@ Anything else gets a plain explanation: CRA, Remix, Astro, Gatsby, Tailwind v4, 
 - **Project and account:** `project`, `rename`, `prefs`, `person`, `accounts` (GitHub logins via `gh`, tokens never returned), `account` (switches only between accounts already signed in)
 
 Every POST from the editor also carries `_page`, so each edit remembers which page it was made on. The PR pictures use this.
+
+### Security rules for the local servers (don't undo these)
+- Both servers listen on loopback only (start page `127.0.0.1`, Vite forced to `localhost`).
+- Every request passes `checkRequest()` in `src/guard.mjs`. New POST routes must be JSON; the editor's `api()` already sends JSON.
+- Free-form AI code edits can't touch `*.config.*`, `.env*`, `package.json`, lockfiles, `tsconfig*.json`, `middleware.*`.
+- The editor loads no scripts from CDNs; vendored libraries are served from `/__kerf/vendor/`.
 
 ## 6. What the editor does today (all built and working)
 
