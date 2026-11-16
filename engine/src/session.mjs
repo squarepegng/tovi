@@ -193,7 +193,24 @@ export function createSession(webRoot, editor) {
   // Build the app (Vite projects) into a throwaway folder, so a change that breaks the build never reaches
   // developers. Only a failure in a file Tovi changed blocks the hand off: a build that was already broken
   // before Tovi isn't the designer's problem to fix.
+  // TypeScript projects: a type error in a file Tovi changed blocks the hand off too (Vite and Next.js don't check
+  // types while running). Errors in other files were there before Tovi and are left to developers. A slow or
+  // missing checker never blocks.
+  function typeCheck(info) {
+    const tsc = [webRoot, path.dirname(webRoot), info.root].map((d) => path.join(d, 'node_modules', '.bin', 'tsc')).find((f) => fs.existsSync(f));
+    if (!tsc || !fs.existsSync(path.join(webRoot, 'tsconfig.json'))) return;
+    const r = spawnSync(tsc, ['--noEmit', '-p', 'tsconfig.json', '--pretty', 'false'], { cwd: webRoot, encoding: 'utf8', timeout: 90000, maxBuffer: 16 * 1024 * 1024 });
+    if (r.status === 0 || r.error || r.signal) return;
+    const lines = String(r.stdout || '').split('\n').filter((l) => /error TS\d+/.test(l));
+    const own = info.files.map((f) => path.relative(webRoot, path.join(info.root, f)));
+    const hit = lines.find((l) => own.some((f) => l.startsWith(f + '(')));
+    if (!hit) return;
+    const msg = hit.replace(/^.*error TS\d+:\s*/, '');
+    throw new KerfError(`The change in ${hit.split('(')[0]} has a type error developers would have to fix (${msg.slice(0, 160)}), so Tovi won’t send it. Undo the last change and try again.`);
+  }
+
   function buildCheck(info) {
+    typeCheck(info);
     const vite = path.join(webRoot, 'node_modules', '.bin', 'vite');
     const hasConfig = ['vite.config.js', 'vite.config.mjs', 'vite.config.ts', 'vite.config.mts', 'vite.config.cjs'].some((f) => fs.existsSync(path.join(webRoot, f)));
     if (!hasConfig || !fs.existsSync(vite)) return;

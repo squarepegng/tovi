@@ -1899,7 +1899,10 @@
   // Cursors and capture layers follow the tool: arrow to select, the app's own cursors to interact, a hand to move.
   function syncTool() {
     document.body.dataset.tool = S.mode === 'preview' ? 'present' : S.tool;
-    D?.documentElement?.classList.toggle('kerf-pick', picking() || (S.mode === 'edit' && S.tool === 'annotate'));
+    // Switched on and off through Tovi's own <style> in the app's head, never a class on the app's <html>: React
+    // (Next.js) checks <html> when the page loads and reports any attribute it didn't render as an error.
+    const st = D?.getElementById('kerf-pick-style');
+    if (st) st.media = picking() || (S.mode === 'edit' && S.tool === 'annotate') ? 'all' : 'not all';
   }
   function renderAll() {
     renderTop(); renderBar(); renderLeft(); renderPanel(); renderAsk(); renderMarks();
@@ -2016,7 +2019,8 @@
     [0, 300, 1200].forEach((ms) => setTimeout(() => { const a = D.activeElement; if (!touched && a && a !== D.body && /^(input|textarea|select)$/i.test(a.tagName)) a.blur(); }, ms));
     // Selecting shows a plain arrow over the app; interacting keeps the app's own cursors.
     const st = D.createElement('style');
-    st.textContent = 'html.kerf-pick, html.kerf-pick *{cursor:default!important}';
+    st.id = 'kerf-pick-style';
+    st.textContent = '*{cursor:default!important}';
     (D.head || D.documentElement).appendChild(st);
     syncTool();
     // ⌘-clicking a link would open a new browser tab: follow it in place instead.
@@ -3128,7 +3132,7 @@
     if (m.previewing) { m.previewing = false; previewTokens(m, false); }
     S.amber = [];
     if (v === 'apply') {
-      const hadError = !!D?.querySelector('vite-error-overlay');
+      const hadError = pageBroken();
       m.applying = true;
       renderAI();
       const r = await applyLive(m, chosen(m).map((e) => (e.structure ? e : { ...e, bp: bpParam() }))).catch((e) => ({ error: e.message }));
@@ -3919,7 +3923,7 @@
   async function structure(op, { keepSel } = {}) {
     const loc = structLoc();
     if (!loc) { toast('Select an element first.', '', true); return false; }
-    const before = D?.querySelector('vite-error-overlay');
+    const before = pageBroken();
     try {
       const r = await api('/structure', { loc, op, name: S.sel ? dName(S.sel.el) : null });
       if (!r.changed) return false;
@@ -3931,15 +3935,30 @@
       return true;
     } catch (e) { toast(e.message, '', true); return false; }
   }
+  // Is the app showing its framework's error screen? Vite: <vite-error-overlay>. Next.js 13–16: an error dialog
+  // inside <nextjs-portal>, or (15+) its dev badge flagged data-error="true".
+  function pageBroken() {
+    if (!D) return false;
+    if (D.querySelector('vite-error-overlay')) return true;
+    for (const p of D.querySelectorAll('nextjs-portal')) {
+      const r = p.shadowRoot;
+      if (r && (r.querySelector('[data-nextjs-dialog],[data-nextjs-dialog-overlay]') || r.querySelector('[data-next-badge][data-error="true"]'))) return true;
+    }
+    return false;
+  }
   // If a change makes the page fail to build, undo it straight away.
   function guard(hadError) {
     if (hadError) return;
     setTimeout(async () => {
-      if (!D?.querySelector('vite-error-overlay')) return;
+      if (!pageBroken()) return;
       await api('/undo', {}).catch(() => {});
       toast('That change broke the page, so Tovi undid it.', '', true);
       afterEdit();
-      setTimeout(() => D?.querySelector('vite-error-overlay')?.remove(), 1500);
+      setTimeout(() => {
+        D?.querySelector('vite-error-overlay')?.remove();
+        // Next.js keeps its error page up after a server error even once the code is fixed: reload it.
+        if (pageBroken()) try { frame.contentWindow.location.reload(); } catch {}
+      }, 1500);
     }, 1500);
   }
   function actionsHTML() {

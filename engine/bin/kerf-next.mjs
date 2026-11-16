@@ -24,12 +24,19 @@ const port = await freePort(Number(process.env.PORT) || 3000);
 // every config it loads gets Tovi's loader added, and the app's own file stays untouched.
 const Module = req('node:module');
 const CONFIG = req.resolve('next/dist/server/config');
+// Turbopack (the default dev bundler from Next 16, opt-in before) runs webpack-style loaders through its own
+// `turbopack.rules` setting (Next 15.3+); webpack uses module rules. Tovi adds its tagger to both.
+const nextVersion = req('next/package.json').version.split('.').map(Number);
+const hasTurbopackKey = nextVersion[0] > 15 || (nextVersion[0] === 15 && nextVersion[1] >= 3);
+const TAG = { loader: LOADER, options: { root: webRoot } };
 const addLoader = (cfg) => {
   if (!cfg || cfg.__kerf) return cfg;
   const userWebpack = cfg.webpack;
+  const tp = cfg.turbopack || {};
   return {
     ...cfg,
     __kerf: true,
+    ...(hasTurbopackKey ? { turbopack: { ...tp, rules: { ...(tp.rules || {}), '*.jsx': withTag(tp.rules?.['*.jsx']), '*.tsx': withTag(tp.rules?.['*.tsx']) } } } : {}),
     webpack(config, ctx) {
       const c = userWebpack ? userWebpack(config, ctx) : config;
       if (process.env.KERF_DEBUG) console.log('kerf webpack hook', ctx.isServer, ctx.nextRuntime);
@@ -38,6 +45,12 @@ const addLoader = (cfg) => {
     },
   };
 };
+// Tovi's tagger runs first, before any loaders the app already has for that file type.
+function withTag(rule) {
+  if (!rule) return { loaders: [TAG] };
+  if (Array.isArray(rule)) return { loaders: [TAG, ...rule] };
+  return { ...rule, loaders: [TAG, ...(rule.loaders || [])] };
+}
 const load0 = Module._load;
 let wrapped = null;
 Module._load = function (request, parent, isMain) {

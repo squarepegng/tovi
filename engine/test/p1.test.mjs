@@ -157,3 +157,38 @@ test('open: a repository with several apps asks which one, listing why others ca
   assert.deepEqual(job.apps.filter((a) => !a.problem).map((a) => a.rel).sort(), ['apps/admin', 'apps/web']);
   assert.match(job.apps.find((a) => a.rel === 'apps/old').problem, /Create React App/);
 });
+
+/* ---------- hand off: TypeScript check ---------- */
+
+import { spawnSync } from 'node:child_process';
+import { createSession } from '../src/session.mjs';
+import { KerfError } from '../src/edit.mjs';
+
+function tsRepo(errorFile) {
+  const root = tmp('ts'), remote = tmp('ts-remote');
+  write(root, {
+    'package.json': '{"name":"x"}', 'tsconfig.json': '{}', 'Hero.tsx': 'export const a = 1;\n', 'Other.tsx': 'export const b = 1;\n',
+    // A stand-in for TypeScript's checker that reports one error in errorFile.
+    'node_modules/.bin/tsc': `#!/bin/sh\necho "${errorFile}(1,14): error TS2322: Type 'number' is not assignable to type 'string'."\nexit 2\n`,
+  });
+  fs.chmodSync(path.join(root, 'node_modules/.bin/tsc'), 0o755);
+  const g = (...a) => spawnSync('git', a, { cwd: root, encoding: 'utf8' });
+  spawnSync('git', ['init', '-q', '--bare', remote]);
+  g('init', '-q', '-b', 'main'); g('config', 'user.email', 't@e.com'); g('config', 'user.name', 'T');
+  fs.writeFileSync(path.join(root, '.gitignore'), 'node_modules\n');
+  g('add', '.'); g('commit', '-qm', 'init'); g('remote', 'add', 'origin', remote); g('push', '-q', 'origin', 'main');
+  const file = path.join(root, 'Hero.tsx');
+  fs.writeFileSync(file, 'export const a = 2;\n');
+  const ed = { history: [{ file, rel: 'Hero.tsx', before: 'export const a = 1;\n', after: 'export const a = 2;\n', loc: 'Hero.tsx:1:1', change: {}, summary: { added: [], removed: [], changes: [], labels: [] }, page: '/', at: 1 }], undo() {} };
+  return createSession(root, ed);
+}
+const noGh = () => { const p = process.env.PATH; process.env.PATH = '/usr/bin:/bin'; return () => { process.env.PATH = p; }; };
+
+test('hand off: a type error in a file Tovi changed blocks it; one elsewhere does not', async () => {
+  const restore = noGh();
+  try {
+    await assert.rejects(tsRepo('Hero.tsx').pullRequest({ title: 'x' }), (e) => e instanceof KerfError && /type error/.test(e.message));
+    const r = await tsRepo('Other.tsx').pullRequest({ title: 'y' });
+    assert.match(r.branch, /^kerf\/y-/);
+  } finally { restore(); }
+});
