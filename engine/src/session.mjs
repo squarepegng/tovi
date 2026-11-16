@@ -20,20 +20,51 @@ export function createSession(webRoot, editor) {
   let handoff = { sent: 0, bases: {} };
 
   /* ---------- kept on disk, so a restart loses nothing ---------- */
+  // Saving is crash-safe: the new history goes to a temporary file first and is then renamed into place (a rename
+  // is all-or-nothing), and the previous save is kept as session.json.bak. A damaged file is never overwritten:
+  // it's moved aside and the backup is loaded instead.
   const DIR = path.join(webRoot, '.kerf');
   const FILE = path.join(DIR, 'session.json');
+  const BAK = FILE + '.bak';
+  // Files Tovi has temporarily changed and must put back if it stops before finishing (PR pictures).
+  let pending = null; // Map(file → content to put back)
+  let saveError = null, loadProblem = null;
   function save() {
+    const tmp = `${FILE}.tmp-${process.pid}`;
     try {
       fs.mkdirSync(DIR, { recursive: true });
-      fs.writeFileSync(FILE, JSON.stringify({ v: 1, history: editor.history, versions, chat, direction, handoff, peek: peek ? { n: peek.n, current: [...peek.current] } : null }));
-    } catch {}
+      const data = JSON.stringify({ v: 1, history: editor.history, versions, chat, direction, handoff, peek: peek ? { n: peek.n, current: [...peek.current] } : null, pending: pending ? [...pending] : null });
+      const fd = fs.openSync(tmp, 'w', 0o600);
+      try { fs.writeSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+      if (fs.existsSync(FILE)) fs.renameSync(FILE, BAK);
+      fs.renameSync(tmp, FILE);
+      saveError = null;
+      return true;
+    } catch (e) {
+      try { fs.rmSync(tmp, { force: true }); } catch {}
+      saveError = `Tovi couldn’t save this project’s history (${e.code || e.message}). Your edits are in the files, but undo and versions may not survive a restart. Check there’s free disk space.`;
+      console.error('Tovi: saving history failed:', e.message);
+      return false;
+    }
   }
+  const readSaved = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
   function load() {
-    let d;
-    try { d = JSON.parse(fs.readFileSync(FILE, 'utf8')); } catch { return; }
-    // A restart while showing "before": put the real files back first.
-    if (d.peek) for (const [file, content] of d.peek.current) { try { fs.writeFileSync(file, content); } catch {} }
-    editor.history.push(...(d.history || []).filter((h) => fs.existsSync(h.file)));
+    let d = readSaved(FILE);
+    if (!d && fs.existsSync(FILE)) {
+      // Damaged (for example cut short by a crash): keep it for inspection, never overwrite it.
+      const aside = path.join(DIR, `session.damaged-${Date.now()}.json`);
+      try { fs.renameSync(FILE, aside); } catch {}
+      d = readSaved(BAK);
+      loadProblem = d
+        ? 'Tovi’s saved history for this project was damaged, so it loaded the copy from the save before. The last change may be missing from undo and versions.'
+        : 'Tovi’s saved history for this project was damaged and there was no backup, so undo and versions start fresh. Your files weren’t changed.';
+      console.error(`Tovi: ${loadProblem} (kept as ${path.relative(webRoot, aside)})`);
+    } else if (!d) d = readSaved(BAK); // stopped between the two renames
+    if (!d) return;
+    // A restart in the middle of "show before" or PR pictures: put the real files back first.
+    for (const [file, content] of [...(d.peek?.current || []), ...(d.pending || [])]) { try { fs.writeFileSync(file, content); } catch {} }
+    // Entries for files that no longer exist are kept (so versions still line up); undo explains them.
+    editor.history.push(...(d.history || []));
     versions.push(...(d.versions || []).filter((v) => v.to <= editor.history.length));
     chat = d.chat || chat;
     direction = d.direction || null;
@@ -104,7 +135,7 @@ export function createSession(webRoot, editor) {
     const before = new Map();
     for (const h of entries(v.from, editor.history.length)) for (const f of [h, ...(h.more || [])]) if (!before.has(f.file)) before.set(f.file, f.before);
     const current = new Map();
-    for (const [f, content] of before) { current.set(f, fs.readFileSync(f, 'utf8')); fs.writeFileSync(f, content); }
+    for (const [f, content] of before) { if (!fs.existsSync(f)) continue; current.set(f, fs.readFileSync(f, 'utf8')); fs.writeFileSync(f, content); }
     peek = { n, current };
     return list();
   }
@@ -195,13 +226,19 @@ export function createSession(webRoot, editor) {
     };
     const shots = [];
     for (const p of pages) shots.push({ page: p, before: null, after: await shoot(p) });
-    const now = new Map(), before = contentBefore(fresh);
+    const before = contentBefore(fresh);
+    // Remember what to put back before changing anything, so a crash here can't leave the old files in place.
+    const now = new Map([...before.keys()].filter((f) => fs.existsSync(f)).map((f) => [f, fs.readFileSync(f, 'utf8')]));
+    pending = now;
+    if (!save()) { pending = null; return shots; } // can't record the way back: skip the "before" pictures
     try {
-      for (const [f, content] of before) { now.set(f, fs.readFileSync(f, 'utf8')); fs.writeFileSync(f, content); }
+      for (const f of now.keys()) fs.writeFileSync(f, before.get(f));
       await new Promise((r) => setTimeout(r, 900)); // let the dev server notice the files
       for (const s of shots) s.before = await shoot(s.page);
     } finally {
       for (const [f, content] of now) fs.writeFileSync(f, content);
+      pending = null;
+      save();
     }
     await new Promise((r) => setTimeout(r, 600));
     return shots;
@@ -217,16 +254,77 @@ export function createSession(webRoot, editor) {
     return shotsMarkdown(shots.map((x) => ({ page: x.page, before: x.before ? shotUrl(info.repo, sha, files.find((f) => f.page === x.page && f.k === 'before').name) : null, after: x.after ? shotUrl(info.repo, sha, files.find((f) => f.page === x.page && f.k === 'after').name) : null })), branch);
   }
 
-  async function pullRequest({ title, body, dryRun, origin }) {
+  // For each file going into the hand off, the content to commit: the committed version (HEAD) with only
+  // Tovi's own changes since the last hand off replayed on top, one edit at a time. Each history entry knows
+  // exactly what that edit changed (its before → after), so a developer's unsaved edits in the same file, made
+  // before, between or after Tovi's edits, are never committed; they stay in the working copy as they were.
+  // Replaying uses a three-way merge (git merge-file), with a lines-only patch as the fallback for edits on
+  // neighbouring lines. If neither fits, the hand off stops with a plain message.
+  // Returns Map(repo-relative file → content, or null for "add the file as it is", e.g. uploaded images).
+  function toviContent(info, fresh) {
+    const steps = new Map();
+    for (const h of fresh) for (const f of [h, ...(h.more || [])]) { if (!steps.has(f.file)) steps.set(f.file, []); steps.get(f.file).push(f); }
+    const out = new Map();
+    for (const rel of info.files) {
+      const abs = path.join(info.root, rel);
+      if (!steps.has(abs)) {
+        // Uploaded images Tovi added are sent as they are; any other file only has changes from outside Tovi.
+        if (/^(.*[\\/])?public[\\/]kerf[\\/]/.test(rel)) out.set(rel, null);
+        continue;
+      }
+      const head = spawnSync('git', ['show', `HEAD:${rel}`], { cwd: info.root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      let content = head.status === 0 ? head.stdout : steps.get(abs)[0].before;
+      for (const e of steps.get(abs)) {
+        content = content === e.before ? e.after : replay(content, e.before, e.after);
+        if (content == null) throw new KerfError(`${rel} has other changes in the same lines Tovi changed, so Tovi can’t separate yours safely. Ask a developer to commit or put aside their changes to ${path.basename(rel)}, then Hand off again.`);
+      }
+      out.set(rel, content);
+    }
+    return out;
+  }
+  // ours + (base → theirs), or null when it can't be done safely.
+  function replay(ours, base, theirs) {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tovi-merge-'));
+    try {
+      const [o, b, t] = ['ours', 'base', 'theirs'].map((n) => path.join(tmp, n));
+      fs.writeFileSync(o, ours); fs.writeFileSync(b, base); fs.writeFileSync(t, theirs);
+      const m = spawnSync('git', ['merge-file', '-p', o, b, t], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      if (m.status === 0) return m.stdout;
+      return applyLinesOnly(fs.mkdtempSync(path.join(tmp, 'p-')), ours, base, theirs);
+    } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+  }
+  function applyLinesOnly(dir, ours, base, theirs) {
+    for (const [d, c] of [['base', base], ['theirs', theirs], ['work', ours]]) { fs.mkdirSync(path.join(dir, d)); fs.writeFileSync(path.join(dir, d, 'f'), c); }
+    const diff = spawnSync('git', ['diff', '--no-index', '--no-color', '-U0', 'base/f', 'theirs/f'], { cwd: dir, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    if (diff.status !== 1 || !diff.stdout) return null;
+    const ap = spawnSync('git', ['apply', '--unidiff-zero', '-p2', '--directory=work', '-'], { cwd: dir, input: diff.stdout, encoding: 'utf8' });
+    return ap.status === 0 ? fs.readFileSync(path.join(dir, 'work', 'f'), 'utf8') : null;
+  }
+  // Put exactly that content in Git's staging area (the working copy isn't touched).
+  function stageToviChanges(info, staged) {
+    for (const [rel, content] of staged) {
+      if (content == null) { git(['add', '--', rel], info.root); continue; }
+      const blob = spawnSync('git', ['hash-object', '-w', '--stdin'], { cwd: info.root, input: content, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      if (blob.status !== 0) throw new KerfError(`Tovi couldn’t prepare ${rel} for the pull request.`);
+      const mode = (spawnSync('git', ['ls-files', '-s', '--', rel], { cwd: info.root, encoding: 'utf8' }).stdout.split(' ')[0]) || '100644';
+      git(['update-index', '--add', '--cacheinfo', `${/^100(644|755)$/.test(mode) ? mode : '100644'},${blob.stdout.trim()},${rel}`], info.root);
+    }
+  }
+
+  // While a hand off runs, nothing else may change the files (the pictures briefly put old versions back).
+  let busy = null;
+  async function pullRequest(opts) {
+    if (busy) throw new KerfError('Tovi is already handing off. Wait for it to finish.');
+    busy = opts.dryRun ? null : 'handoff';
+    try { return await handOff(opts); } finally { busy = null; }
+  }
+  async function handOff({ title, body, dryRun, origin }) {
     if (peek) throw new KerfError('Close the before view first.');
     snapshot();
     const info = repoInfo();
     if (!info.git) throw new KerfError('This project isn’t a Git repository, so there’s nothing to open a pull request on.');
     if (!info.remote) throw new KerfError('This project isn’t connected to GitHub yet, so there’s nowhere to send it.');
-    for (const f of info.files.filter((x) => /\.[cm]?[jt]sx?$/.test(x))) {
-      try { parseCode(fs.readFileSync(path.join(info.root, f), 'utf8'), { strict: true, file: f }); }
-      catch (e) { throw new KerfError(`${f} has a code error (${String(e.message).split('\n')[0]}), so Tovi won’t send it. Undo the last change and try again.`); }
-    }
+    if (info.branch === 'HEAD') throw new KerfError('This copy of the project isn’t on a branch (Git calls it a “detached HEAD”), so Tovi can’t tell where your pull request should go. Ask a developer to switch it to the main branch, then Hand off again.');
     title = String(title || 'Design updates from Tovi').trim();
     const onKerf = info.branch.startsWith('kerf/');
     const pr = onKerf && info.gh ? ghJson(['pr', 'view', info.branch, '--json', 'url,state'], info.root) : null;
@@ -239,6 +337,14 @@ export function createSession(webRoot, editor) {
     const base = onKerf ? handoff.bases[info.branch] || null : info.branch;
     const plan = { branch, base, files: info.files, title };
     if (dryRun) return { dryRun: true, reuse, unpushed, ...plan };
+    // Exactly what goes in the commit: Tovi's changes only (a developer's unsaved work in the same files stays put).
+    const staged = toviContent(info, editor.history.slice(handoff.sent || 0));
+    if (!staged.size && !(reuse && unpushed)) throw new KerfError('The changed files only hold changes made outside Tovi, so there’s nothing of yours to send.');
+    for (const [f, content] of staged) {
+      if (!/\.[cm]?[jt]sx?$/.test(f) || content == null) continue;
+      try { parseCode(content, { strict: true, file: f }); }
+      catch (e) { throw new KerfError(`${f} has a code error (${String(e.message).split('\n')[0]}), so Tovi won’t send it. Undo the last change and try again.`); }
+    }
     buildCheck(info);
     const fresh = editor.history.slice(handoff.sent || 0);
     const shots = info.files.length ? await takePictures(origin, fresh) : [];
@@ -251,7 +357,7 @@ export function createSession(webRoot, editor) {
     if (branch !== info.branch) git(['checkout', '-b', branch], info.root);
     if (base) handoff.bases[branch] = base;
     if (info.files.length) {
-      git(['add', '--', ...info.files], info.root);
+      stageToviChanges(info, staged);
       git([...id, 'commit', '-m', title, '-m', String(body || '')], info.root);
     }
     handoff.sent = editor.history.length;
@@ -281,5 +387,5 @@ export function createSession(webRoot, editor) {
     save();
     return direction;
   };
-  return { save, direction: () => direction, setDirection, chat: () => chat, setChat: (c) => { chat = { messages: (c.messages || []).slice(-200), notes: c.notes || [] }; save(); }, snapshot, rename, list, restore, peekBefore, unpeek: () => { unpeekNow(); return list(); }, isPeeking: () => !!peek, repoInfo, pullRequest };
+  return { busy: () => busy, saveError: () => saveError, loadProblem: () => loadProblem, save, direction: () => direction, setDirection, chat: () => chat, setChat: (c) => { chat = { messages: (c.messages || []).slice(-200), notes: c.notes || [] }; save(); }, snapshot, rename, list, restore, peekBefore, unpeek: () => { unpeekNow(); return list(); }, isPeeking: () => !!peek, repoInfo, pullRequest };
 }
