@@ -1,9 +1,9 @@
 /* Interface font: the Mac's own (SF Pro), like Paper; Geist where there is no system font. Change it here only. */
 :root{--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,Geist,sans-serif}
-:root{--canvas:#1C1C1C;--panel:#242424;--raised:#2F2F2F;--line:#3C3C3C;--ink:#EEEEEE;--ink2:#B3B3B3;--ink3:#8E8E8E;--select:#F2F1EE;--onSelect:#121212;--logoA:#E9A3C6;--logoB:#FCBDDD;--sel:#2B66D9;--intent:#FCBDDD;--danger:#F06A5F;--hi:255,255,255;--menu:#1F1F1F;--deep:#151515;--blueTx:#9DBBF5;--amberTx:#FCBDDD;--purpleTx:#B693FF;--greenTx:#7FD3A2;--redTx:#F3A39B;color-scheme:dark}
+:root{--canvas:#1C1C1C;--panel:#242424;--raised:#2F2F2F;--line:#3C3C3C;--ink:#EEEEEE;--ink2:#B3B3B3;--ink3:#8E8E8E;--select:#F2F1EE;--onSelect:#121212;--logoA:#9D80E6;--logoB:#B9A2F2;--sel:#2B66D9;--intent:#B9A2F2;--danger:#F06A5F;--hi:255,255,255;--menu:#1F1F1F;--deep:#151515;--blueTx:#9DBBF5;--amberTx:#B9A2F2;--purpleTx:#B693FF;--greenTx:#7FD3A2;--redTx:#F3A39B;color-scheme:dark}
 /* Dark is the default. Light when Settings picks it, or when it picks System and the Mac is light. */
-@media (prefers-color-scheme: light){:root[data-theme="system"]{--canvas:#F5F5F5;--panel:#FFFFFF;--raised:#EFEFEF;--line:#E4E4E4;--ink:#1C1C1C;--ink2:#585858;--ink3:#868686;--select:#1C1C1C;--onSelect:#FFFFFF;--logoA:#C2508A;--logoB:#E58BB8;--sel:#2B66D9;--intent:#C2508A;--danger:#D93F33;--hi:0,0,0;--menu:#FFFFFF;--deep:#E7E7E7;--blueTx:#2459C4;--amberTx:#B33F7B;--purpleTx:#6E3FD6;--greenTx:#1E8A4F;--redTx:#C23A2E;color-scheme:light}}
-:root[data-theme="light"]{--canvas:#F5F5F5;--panel:#FFFFFF;--raised:#EFEFEF;--line:#E4E4E4;--ink:#1C1C1C;--ink2:#585858;--ink3:#868686;--select:#1C1C1C;--onSelect:#FFFFFF;--logoA:#C2508A;--logoB:#E58BB8;--sel:#2B66D9;--intent:#C2508A;--danger:#D93F33;--hi:0,0,0;--menu:#FFFFFF;--deep:#E7E7E7;--blueTx:#2459C4;--amberTx:#B33F7B;--purpleTx:#6E3FD6;--greenTx:#1E8A4F;--redTx:#C23A2E;color-scheme:light}
+@media (prefers-color-scheme: light){:root[data-theme="system"]{--canvas:#F5F5F5;--panel:#FFFFFF;--raised:#EFEFEF;--line:#E4E4E4;--ink:#1C1C1C;--ink2:#585858;--ink3:#868686;--select:#1C1C1C;--onSelect:#FFFFFF;--logoA:#7A57D1;--logoB:#A589EA;--sel:#2B66D9;--intent:#7A57D1;--danger:#D93F33;--hi:0,0,0;--menu:#FFFFFF;--deep:#E7E7E7;--blueTx:#2459C4;--amberTx:#6A45C2;--purpleTx:#6E3FD6;--greenTx:#1E8A4F;--redTx:#C23A2E;color-scheme:light}}
+:root[data-theme="light"]{--canvas:#F5F5F5;--panel:#FFFFFF;--raised:#EFEFEF;--line:#E4E4E4;--ink:#1C1C1C;--ink2:#585858;--ink3:#868686;--select:#1C1C1C;--onSelect:#FFFFFF;--logoA:#7A57D1;--logoB:#A589EA;--sel:#2B66D9;--intent:#7A57D1;--danger:#D93F33;--hi:0,0,0;--menu:#FFFFFF;--deep:#E7E7E7;--blueTx:#2459C4;--amberTx:#6A45C2;--purpleTx:#6E3FD6;--greenTx:#1E8A4F;--redTx:#C23A2E;color-scheme:light}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;background:var(--canvas);color:var(--ink);font:400 12px/16px var(--ui);-webkit-font-smoothing:antialiased;overflow:hidden}
 button,input,select,textarea{font:inherit;color:inherit}
@@ -165,13 +165,13 @@ aside[hidden]{display:none!important}
 .askHints button:hover{color:var(--ink);background:var(--raised)}
 .card{display:flex;flex-direction:column;gap:8px;padding:10px;background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
 .cardTop{display:flex;align-items:center;justify-content:space-between;padding:0 2px}
-.prop{display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--panel);border:1px solid rgba(252,189,221,.45);border-radius:12px}
+.prop{display:flex;flex-direction:column;gap:10px;padding:12px;background:var(--panel);border:1px solid rgba(185,162,242,.45);border-radius:12px}
 .prop.err{border-color:var(--danger)}
 .kerfSays{display:flex;gap:8px;line-height:18px}
 .dotA{flex:0 0 auto;width:6px;height:6px;margin-top:6px;border-radius:3px;background:var(--intent)}
-.badge{display:inline-block;margin-right:4px;padding:1px 6px;border-radius:4px;background:rgba(252,189,221,.16);color:var(--intent);font-weight:500;font-size:11px}
+.badge{display:inline-block;margin-right:4px;padding:1px 6px;border-radius:4px;background:rgba(185,162,242,.16);color:var(--intent);font-weight:500;font-size:11px}
 .edits{display:flex;flex-direction:column;gap:6px;max-height:200px;overflow:auto}
-.ed{display:flex;flex-direction:column;gap:2px;padding:8px;background:rgba(252,189,221,.08);border-radius:6px}
+.ed{display:flex;flex-direction:column;gap:2px;padding:8px;background:rgba(185,162,242,.08);border-radius:6px}
 .ed b{font-weight:600}
 .ed span{color:var(--ink2)}
 .ed .mono{color:var(--intent)}
@@ -312,7 +312,7 @@ details.code[open] summary::before{content:'⌄ '}
 .prop.byNote{gap:8px}
 .ngs{display:flex;flex-direction:column;gap:8px}
 .ng{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:10px;background:var(--raised);transition:opacity var(--t-fast),box-shadow var(--t-fast)}
-.ng:hover{box-shadow:inset 0 0 0 1px rgba(252,189,221,.5)}
+.ng:hover{box-shadow:inset 0 0 0 1px rgba(185,162,242,.5)}
 .ng.off{opacity:.5}
 .ngH{display:flex;align-items:center;gap:8px;min-width:0}
 .nNum{flex:0 0 auto;display:grid;place-items:center;width:20px;height:20px;border-radius:10px 10px 10px 2px;background:var(--select);color:var(--onSelect);font:600 11px/1 var(--ui)}
@@ -322,7 +322,7 @@ details.code[open] summary::before{content:'⌄ '}
 .ngH .nSt,.ngH .nTog{margin-top:1px}
 .nSt{flex:0 0 auto;padding:1px 6px;border-radius:4px;font:500 11px/16px var(--ui)}
 .nSt.ok{background:rgba(74,190,120,.16);color:var(--greenTx)}
-.nSt.part{background:rgba(252,189,221,.16);color:var(--intent)}
+.nSt.part{background:rgba(185,162,242,.16);color:var(--intent)}
 .nSt.no{background:rgba(240,106,95,.14);color:var(--danger)}
 .ngS{color:var(--ink);line-height:18px}
 .ngE{display:flex;flex-direction:column;gap:4px}
@@ -476,7 +476,7 @@ body.minUI #layers,body.minUI #panel{display:none!important}
 .prop,.prop.err,.prop.byNote{display:flex;flex-direction:column;gap:12px;padding:0;background:transparent;border:0;border-radius:0}
 .kText{margin:0;color:var(--ink);font:400 13px/21px var(--ui);white-space:pre-wrap}
 .prop.err .note.warn{font-size:13px;line-height:20px}
-.prop .badge{align-self:flex-start;margin:0;padding:2px 8px;border-radius:999px;background:rgba(252,189,221,.12);color:var(--intent);font:500 11px/16px var(--ui)}
+.prop .badge{align-self:flex-start;margin:0;padding:2px 8px;border-radius:999px;background:rgba(185,162,242,.12);color:var(--intent);font:500 11px/16px var(--ui)}
 .kThink{display:flex;align-items:center;gap:10px;color:var(--ink3);font-size:13px}
 .kDots{display:inline-flex;gap:4px}
 .kDots b{width:6px;height:6px;border-radius:3px;background:var(--ink3);animation:kdot 1.2s ease-in-out infinite}
@@ -507,7 +507,7 @@ body.minUI #layers,body.minUI #panel{display:none!important}
 .chatEmpty{margin:auto 0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:24px 12px;color:var(--ink3)}
 .chatEmpty b{color:var(--ink);font:600 15px/20px var(--ui)}
 .chatEmpty span{max-width:240px;line-height:18px}
-.ceMark{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(252,189,221,.1);color:var(--intent)}
+.ceMark{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:rgba(185,162,242,.1);color:var(--intent)}
 .ceHints{display:flex;flex-direction:column;gap:6px;width:100%;margin-top:10px}
 .ceHints button{height:32px;padding:0 12px;border:1px solid rgba(var(--hi),.08);border-radius:10px;background:transparent;color:var(--ink2);text-align:left}
 .ceHints button:hover{background:var(--raised);color:var(--ink)}
@@ -669,7 +669,7 @@ body.minUI #layers,body.minUI #panel{display:none!important}
 .kcMode span{overflow:hidden;text-overflow:ellipsis}
 .kcMode:hover{background:rgba(var(--hi),.09);color:var(--ink)}
 .kcMode.improve{background:rgba(var(--hi),.16);color:var(--blueTx)}
-.kcMode.explore{background:rgba(252,189,221,.12);color:var(--amberTx)}
+.kcMode.explore{background:rgba(185,162,242,.12);color:var(--amberTx)}
 .kcMode svg{flex:0 0 auto}
 /* "Improve the system instead →" */
 .kSuggest{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px;border-radius:12px;background:rgba(var(--hi),.08);border:1px solid rgba(var(--hi),.25)}
@@ -684,7 +684,7 @@ body.minUI #layers,body.minUI #panel{display:none!important}
 .swd{display:inline-flex;align-items:center;gap:5px}
 .swd i{width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1px rgba(var(--hi),.18)}
 .swd svg{color:var(--ink3)}
-.offSys{padding:1px 6px;border-radius:4px;background:rgba(252,189,221,.12);color:var(--amberTx);font:500 10px/14px var(--ui);font-style:normal}
+.offSys{padding:1px 6px;border-radius:4px;background:rgba(185,162,242,.12);color:var(--amberTx);font:500 10px/14px var(--ui);font-style:normal}
 /* design direction picker */
 .dialog.dirD{width:min(480px,calc(100% - 32px))}
 .dirGrid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
@@ -717,7 +717,7 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 .applyBtn.sm{height:26px;padding:0 10px;font-size:12px;border-radius:7px}
 .ask:has(.card.min),.noteRes:has(.card.min){width:auto;min-width:320px;max-width:min(520px,calc(100% - 32px))}
 /* Explore try-on: keep or undo */
-.tryOn{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(252,189,221,.06);border:1px dashed rgba(252,189,221,.35)}
+.tryOn{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(185,162,242,.06);border:1px dashed rgba(185,162,242,.35)}
 .tryOn>span{color:var(--ink2);font-size:12px}
 .tryOn .acts{justify-content:flex-start}
 .linkBtn{align-self:flex-start;border:0;background:transparent;padding:0;color:var(--blueTx);font:500 12px/16px var(--ui)}
@@ -946,7 +946,7 @@ body[data-tool="interact"] #ov .box.hov{display:none!important}
 .vMore:hover{background:rgba(var(--hi),.08);color:var(--ink)}
 .vGroup{height:28px;padding:0 10px;border:0;border-radius:6px;background:none;color:var(--ink2);font:500 12px/16px var(--ui);text-align:left}
 .vGroup:hover{color:var(--ink);background:rgba(var(--hi),.04)}
-.vPeek{align-self:flex-start;margin-top:4px;padding:2px 8px;border-radius:999px;background:rgba(252,189,221,.14);color:var(--intent);font-size:11px;line-height:16px}
+.vPeek{align-self:flex-start;margin-top:4px;padding:2px 8px;border-radius:999px;background:rgba(185,162,242,.14);color:var(--intent);font-size:11px;line-height:16px}
 .vChanges{display:flex;flex-direction:column;gap:3px;margin:6px 0 2px}
 .vChanges .ch{color:var(--ink2);font:400 12px/17px var(--ui);word-break:break-word}
 .vChanges .note{color:var(--ink3);font-size:11px}
@@ -1076,33 +1076,33 @@ body[data-tool="interact"] #ov .box.hov{display:none!important}
 .fontRow.use .fName{font-size:12px;color:var(--select)}
 
 /* Diagnose: Tovi's notes in the Tasks list, and the bottom-bar button */
-.tb.busy{color:#D9468F}
+.tb.busy{color:#9670E6}
 .tb.busy svg{animation:diagPulse 1.2s ease-in-out infinite}
 @keyframes diagPulse{50%{opacity:.35}}
 @media (prefers-reduced-motion: reduce){.tb.busy svg{animation:none}}
-.badgeDot.tovi{background:#D9468F}
+.badgeDot.tovi{background:#9670E6}
 .tkFix{display:flex;flex-direction:column;gap:4px;margin-top:6px}
 .tkFix span{color:var(--ink3);font-size:11px;font-weight:600}
 .tkFix textarea{width:100%;min-height:52px;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:var(--canvas);color:var(--ink);font:400 12px/17px var(--ui);resize:vertical}
 .tkFix textarea:focus{outline:none;border-color:var(--select)}
 /* Whole-product diagnose: progress with Stop, then one row per page */
-.diagProg{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:6px 6px 6px 10px;border-radius:8px;background:rgba(217,70,143,.08);color:var(--ink2);font-size:11px}
+.diagProg{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px;padding:6px 6px 6px 10px;border-radius:8px;background:rgba(150,112,230,.08);color:var(--ink2);font-size:11px}
 .diagPages{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding:4px;border:1px solid rgba(var(--hi),.08);border-radius:10px}
 .diagPages button{display:flex;align-items:center;justify-content:space-between;gap:8px;height:30px;padding:0 8px;border:0;border-radius:6px;background:none;color:var(--ink);text-align:left;cursor:pointer}
 .diagPages button:hover{background:rgba(var(--hi),.06)}
-.diagPages button.on{background:rgba(217,70,143,.1)}
-.diagPages b{font-weight:500;color:#D9468F;font-size:11px}
+.diagPages button.on{background:rgba(150,112,230,.1)}
+.diagPages b{font-weight:500;color:#9670E6;font-size:11px}
 
-/* Tovi's selections: what it's working on, like a selection in Tovi's pink */
+/* Tovi's selections: what it's working on, like a selection in Tovi's lavender */
 #work{position:absolute;inset:0;pointer-events:none}
-.box.work{outline:calc(1.5px*var(--iz,1)) solid #D9468F;outline-offset:calc(1px*var(--iz,1));border-radius:3px;overflow:visible;transition:opacity .5s}
-.box.work[data-state="scan"]{background:rgba(217,70,143,.035)}
+.box.work{outline:calc(1.5px*var(--iz,1)) solid #9670E6;outline-offset:calc(1px*var(--iz,1));border-radius:3px;overflow:visible;transition:opacity .5s}
+.box.work[data-state="scan"]{background:rgba(150,112,230,.035)}
 .box.work::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none}
-.box.work[data-state="scan"]::after{background:linear-gradient(100deg,transparent 35%,rgba(217,70,143,.16) 50%,transparent 65%);background-size:260% 100%;animation:workSweep 1.8s linear infinite}
+.box.work[data-state="scan"]::after{background:linear-gradient(100deg,transparent 35%,rgba(150,112,230,.16) 50%,transparent 65%);background-size:260% 100%;animation:workSweep 1.8s linear infinite}
 .box.work[data-state="edit"]{outline-width:calc(2px*var(--iz,1));animation:workPulse .9s ease-out infinite}
 .box.work[data-state="done"]{outline-color:#3E9B6B}
 .box.work.fading{opacity:0}
-.box.work .tag{display:flex;align-items:center;gap:4px;background:#D9468F;color:#fff;max-width:260px;overflow:hidden;text-overflow:ellipsis}
+.box.work .tag{display:flex;align-items:center;gap:4px;background:#9670E6;color:#fff;max-width:260px;overflow:hidden;text-overflow:ellipsis}
 .box.work[data-state="done"] .tag{background:#3E9B6B}
 .box.work .tagT{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .box.work .wAv{width:14px;height:14px;margin-left:-3px;border-radius:50%;flex:0 0 auto}
@@ -1110,7 +1110,7 @@ body[data-tool="interact"] #ov .box.hov{display:none!important}
 .box.work[data-state="done"] .wCheck{display:grid;place-items:center;position:absolute;right:calc(-8px*var(--iz,1));top:calc(-8px*var(--iz,1));width:16px;height:16px;border-radius:50%;background:#3E9B6B;scale:var(--iz,1)}
 .box.work[data-state="done"] .wCheck::before{content:'';width:7px;height:4px;border-left:1.5px solid #fff;border-bottom:1.5px solid #fff;transform:rotate(-45deg) translate(1px,-1px)}
 @keyframes workSweep{from{background-position:130% 0}to{background-position:-130% 0}}
-@keyframes workPulse{0%{box-shadow:0 0 0 0 rgba(217,70,143,.35)}100%{box-shadow:0 0 0 calc(8px*var(--iz,1)) rgba(217,70,143,0)}}
+@keyframes workPulse{0%{box-shadow:0 0 0 0 rgba(150,112,230,.35)}100%{box-shadow:0 0 0 calc(8px*var(--iz,1)) rgba(150,112,230,0)}}
 @media (prefers-reduced-motion: reduce){.box.work::after,.box.work[data-state="edit"]{animation:none}}
 /* Content: a box that grows with the text (up to ~6 lines), so long copy is readable while editing. */
 .inp.area{height:auto;min-height:28px;align-items:stretch;padding:5px 8px}
@@ -1275,7 +1275,7 @@ aside.side.r{border-left-color:var(--chromeLine)}
 
 /* While Tovi works: a pink light travels the rim of the message box, with a soft bloom behind it. */
 @property --rim{syntax:'<angle>';inherits:false;initial-value:0deg}
-.kc::before,.kc::after{content:'';position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity var(--t-slow) var(--ease);background:conic-gradient(from var(--rim),transparent 0 62%,rgba(252,189,221,0) 66%,var(--intent) 84%,#fff 87%,transparent 90%);animation:rimGo 2.6s linear infinite paused}
+.kc::before,.kc::after{content:'';position:absolute;inset:-1px;border-radius:inherit;pointer-events:none;opacity:0;transition:opacity var(--t-slow) var(--ease);background:conic-gradient(from var(--rim),transparent 0 62%,rgba(185,162,242,0) 66%,var(--intent) 84%,#fff 87%,transparent 90%);animation:rimGo 2.6s linear infinite paused}
 .kc::before{padding:1px;-webkit-mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0)}
 .kc::after{z-index:-1;inset:-3px;filter:blur(10px)}
 .aiWorking .kc::before{opacity:1;animation-play-state:running}
@@ -1312,7 +1312,7 @@ aside.side.r{border-left-color:var(--chromeLine)}
 .kOpt kbd{flex:0 0 auto;width:20px;height:20px;display:grid;place-items:center;border-radius:6px;background:rgba(var(--hi),.08);color:var(--ink2);font:500 11px/1 inherit}
 .kOpt span{flex:1}
 .kOpt[disabled]{cursor:default;opacity:.5}
-.kOpt.on{opacity:1;border-color:rgba(252,189,221,.45)}
+.kOpt.on{opacity:1;border-color:rgba(185,162,242,.45)}
 .kOpt.on svg{color:var(--intent)}
 
 /* Colour picker: a swatch that shows see-through colours honestly, and the project's own colours as dots. */
@@ -1411,7 +1411,7 @@ aside.side.r{border-left-color:var(--chromeLine)}
    a quiet header, hairline rows, small tinted state marks, details kept to two lines, and the result (Applied ·
    Undo) sitting right under it as part of the same block. */
 .edits{border:0;border-radius:8px;background:rgba(var(--hi),.035);box-shadow:inset 0 1px #ffffff08,inset 0 0 1px .5px #ffffff11,0 1px .5px #00000018,0 0 3px -1px #000000aa;overflow:hidden}
-.edits.sys{box-shadow:inset 0 0 0 1px rgba(252,189,221,.3),0 0 3px -1px #000000aa}
+.edits.sys{box-shadow:inset 0 0 0 1px rgba(185,162,242,.3),0 0 3px -1px #000000aa}
 .edH{padding:7px 12px;font:500 12px/16px var(--ui);color:rgba(var(--hi),.575);border-bottom:1px solid rgba(var(--hi),.06)}
 .edits .ed{padding:9px 12px;gap:10px;border-top:1px solid rgba(var(--hi),.05)}
 .edits .edH+.ed{border-top:0}
@@ -1440,7 +1440,7 @@ aside.side.r{border-left-color:var(--chromeLine)}
 
 /* Chat cards share one quiet look: the panel's fill, the soft control edge, 8px corners. No bright outlines. */
 .pickBar,.kSuggest,.tryOn{border:0;border-radius:8px;background:rgba(var(--hi),.03);box-shadow:inset 0 1px #ffffff08,inset 0 0 1px .5px #ffffff11,0 1px .5px #00000018,0 0 3px -1px #000000aa}
-.edits.sys{box-shadow:inset 0 1px #ffffff08,inset 0 0 1px .5px rgba(252,189,221,.35),0 1px .5px #00000018,0 0 3px -1px #000000aa}
+.edits.sys{box-shadow:inset 0 1px #ffffff08,inset 0 0 1px .5px rgba(185,162,242,.35),0 1px .5px #00000018,0 0 3px -1px #000000aa}
 :root[data-theme="light"] .pickBar,:root[data-theme="light"] .kSuggest,:root[data-theme="light"] .tryOn,:root[data-theme="light"] .side .tasks,:root[data-theme="light"] .edits{background:#F9F9F9;box-shadow:0 0 0 1px rgba(0,0,0,.07),0 1px 2px rgba(0,0,0,.05)}
 /* Panel header: "Image  Geirangerfjord at dusk": the kind, then its content in quiet grey, one line. */
 .head .nm .hk{flex:0 0 auto;font-weight:500;color:var(--ink)}
@@ -1613,9 +1613,9 @@ aside.side.r{border-left-color:var(--chromeLine)}
 .phd.r .primary{margin-left:6px}
 /* Tovi pink is the primary colour (like Figma's blue): Hand off and the active tool in the bottom toolbar.
    Dark: pale pink with near-black text. Light: deep pink with white text. */
-:root{--pkFill:linear-gradient(180deg,#FFD3E9,#F7B2D6);--pkEdge:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -1px 0 rgba(120,20,70,.12),0 0 0 .5px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.45),0 3px 8px -3px rgba(0,0,0,.5);--onPink:#1A0F14}
-:root[data-theme="light"]{--pkFill:linear-gradient(180deg,#CB5C95,#B8457F);--pkEdge:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 .5px rgba(120,20,70,.6),0 1px 2px rgba(120,20,70,.25),0 3px 8px -3px rgba(120,20,70,.3);--onPink:#FFFFFF}
-@media (prefers-color-scheme: light){:root[data-theme="system"]{--pkFill:linear-gradient(180deg,#CB5C95,#B8457F);--pkEdge:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 .5px rgba(120,20,70,.6),0 1px 2px rgba(120,20,70,.25),0 3px 8px -3px rgba(120,20,70,.3);--onPink:#FFFFFF}}
+:root{--pkFill:linear-gradient(180deg,#CDBAF8,#AB90EE);--pkEdge:inset 0 1px 0 rgba(255,255,255,.7),inset 0 -1px 0 rgba(60,30,120,.12),0 0 0 .5px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.45),0 3px 8px -3px rgba(0,0,0,.5);--onPink:#150F22}
+:root[data-theme="light"]{--pkFill:linear-gradient(180deg,#8664DA,#6E4BC4);--pkEdge:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 .5px rgba(60,30,120,.6),0 1px 2px rgba(60,30,120,.25),0 3px 8px -3px rgba(60,30,120,.3);--onPink:#FFFFFF}
+@media (prefers-color-scheme: light){:root[data-theme="system"]{--pkFill:linear-gradient(180deg,#8664DA,#6E4BC4);--pkEdge:inset 0 1px 0 rgba(255,255,255,.22),0 0 0 .5px rgba(60,30,120,.6),0 1px 2px rgba(60,30,120,.25),0 3px 8px -3px rgba(60,30,120,.3);--onPink:#FFFFFF}}
 .primary,#bar .tb.on,.modes .tb.on{background:var(--pkFill);color:var(--onPink);box-shadow:var(--pkEdge)}
 .has-pill.iv>.pill{background:var(--pkFill);box-shadow:var(--pkEdge)}
 .modes.has-pill>.tb.on{color:var(--onPink)}
@@ -1670,23 +1670,23 @@ aside.side.r{border-left-color:var(--chromeLine)}
 .ipLinkF .inp{height:28px;padding:0 8px}
 /* Note markers, take two: dot + number tag, flat. The tag is dark like a tooltip in both themes so it reads on any
    page; a hairline ring separates it from the page instead of a shadow. Pink for Tovi's notes and the dot. */
-.noteTag .nDot{fill:#FCBDDD;stroke:rgba(255,255,255,.95);stroke-width:1.5}
+.noteTag .nDot{fill:#B9A2F2;stroke:rgba(255,255,255,.95);stroke-width:1.5}
 .noteTag rect{fill:rgba(28,28,28,.92);stroke:rgba(0,0,0,.18);stroke-width:1}
 .noteTag text{fill:#F2F2F2;font:500 11px -apple-system,BlinkMacSystemFont,system-ui,Geist,sans-serif}
-.noteTag.tovi rect{fill:#FCBDDD;stroke:rgba(120,20,70,.18)}
-.noteTag.tovi text{fill:#1A0F14}
-.noteTag.hl rect{stroke:#FCBDDD;stroke-width:1.5}
+.noteTag.tovi rect{fill:#B9A2F2;stroke:rgba(60,30,120,.18)}
+.noteTag.tovi text{fill:#150F22}
+.noteTag.hl rect{stroke:#B9A2F2;stroke-width:1.5}
 .noteTag.draft .nDot{r:4.5}
-:root{--noteLine:rgba(252,189,221,.75);--noteArea:rgba(252,189,221,.06)}
-:root[data-theme="light"]{--noteLine:rgba(194,80,138,.7);--noteArea:rgba(194,80,138,.05)}
-@media (prefers-color-scheme: light){:root[data-theme="system"]{--noteLine:rgba(194,80,138,.7);--noteArea:rgba(194,80,138,.05)}}
+:root{--noteLine:rgba(185,162,242,.75);--noteArea:rgba(185,162,242,.06)}
+:root[data-theme="light"]{--noteLine:rgba(122,87,209,.7);--noteArea:rgba(122,87,209,.05)}
+@media (prefers-color-scheme: light){:root[data-theme="system"]{--noteLine:rgba(122,87,209,.7);--noteArea:rgba(122,87,209,.05)}}
 /* Diagnose's page list (only when several pages were reviewed): plain rows like the chat text, no extra box, no pink.
    The task card below is the one container; pink is kept for Tovi itself and the Apply button. */
 .diagPages{margin-top:6px;padding:0;border:0;gap:0}
 .diagPages button{height:28px;padding:0 8px;margin:0 -8px}
 .diagPages button.on{background:rgba(var(--hi),.06)}
 .diagPages b{color:var(--ink3);font-weight:400;font-size:12px}
-.noteTag .nLead{fill:none;stroke:#FCBDDD;stroke-width:1;opacity:.8}
+.noteTag .nLead{fill:none;stroke:#B9A2F2;stroke-width:1;opacity:.8}
 /* Chat context chip: what Tovi looks at. × drops the selection (ask about the whole screen); + brings it back. */
 .kcTop{display:flex;align-items:center;gap:6px;min-width:0}
 .kcCtx{gap:6px;padding-right:4px}

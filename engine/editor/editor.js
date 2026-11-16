@@ -2958,7 +2958,7 @@
   /* ---------- Tovi and its helpers, visible on the canvas ---------- */
   // Tovi (amber) answers the chat. Tasks go to helpers that work in parallel, each with a name and colour.
   // Blue stays the designer's selection and red stays for errors.
-  const AGENTS = [{ name: 'Tovi', color: '#FCBDDD' }, { name: 'Milo', color: '#2DB3A6' }, { name: 'Juno', color: '#E36BA8' }, { name: 'Remi', color: '#5BBF6A' }, { name: 'Nova', color: '#9B7BEA' }];
+  const AGENTS = [{ name: 'Tovi', color: '#B9A2F2' }, { name: 'Milo', color: '#2DB3A6' }, { name: 'Juno', color: '#E36BA8' }, { name: 'Remi', color: '#5BBF6A' }, { name: 'Nova', color: '#E0A53B' }];
   const helperFor = (n) => AGENTS[1 + ((Math.max(1, n) - 1) % 4)];
   const agentNamed = (name) => AGENTS.find((a) => a.name === name) || AGENTS[0];
   const agentOf = () => AGENTS[0]; // one agent on screen: Tovi

@@ -89,12 +89,12 @@ One dark theme for now (light theme and core components still to do).
 | ink-3 | #8E8E8E |
 | brand / action (`--select`) | ivory #F2F1EE in dark (text on it #121212), near-black #1C1C1C in light |
 | selection (blue, `--sel`) | #2B66D9 |
-| Tovi pink (brand, `--intent`) | #FCBDDD (light theme #C2508A); logo two-tone #E9A3C6 + #FCBDDD |
+| Tovi lavender (brand, `--intent`), from the mascot | #B9A2F2 (light theme #7A57D1); logo two-tone #9D80E6 + #B9A2F2 |
 | danger | #F06A5F |
 
 All greys are neutral (equal red, green and blue). The old greys had a slight blue cast; don't reintroduce tinted greys.
 
-**Core colour rule (changed November 2026): Tovi pink is the brand and the primary colour** (the logo, Tovi's cursor and name tag, guides, rule prompts, change markers, AI proposals). Purple is gone (it read too close to Wonder). **Hand off and the active tool in the bottom toolbar are pink**, like Figma's blue Share button and select tool: pale pink with near-black text in dark, deep pink #C2508A-range with white text in light (`--pkFill`). Other chosen states (small toggles) stay neutral, so pink stays special. **Blue means "what you're touching" on the canvas** (selection outlines, handles, drop line, the Layers highlight), like Figma. In dark theme the top bar and side panels sit darker than the canvas (#121212), Framer-style. Icons are Lucide (1.25px lines at any size) plus a few of Tovi's own field icons. Light and dark themes both exist; dark is the default.
+**Core colour rule (changed 16 Nov 2026): Tovi lavender, taken from the purple mascot, is the brand and the primary colour** (it replaced pink so the product and mascot are one brand) (the logo, Tovi's cursor and name tag, guides, rule prompts, change markers, AI proposals). **Hand off and the active tool in the bottom toolbar are lavender**, like Figma's blue Share button and select tool: pale lavender with near-black text in dark, deep purple #6E4BC4–#8664DA with white text in light (`--pkFill`). Other chosen states (small toggles) stay neutral, so the brand colour stays special. **Blue means "what you're touching" on the canvas** (selection outlines, handles, drop line, the Layers highlight), like Figma. In dark theme the top bar and side panels sit darker than the canvas (#121212), Framer-style. Icons are Lucide (1.25px lines at any size) plus a few of Tovi's own field icons. Light and dark themes both exist; dark is the default.
 
 Type: the Mac system font (SF Pro, like Paper) for the interface, set once as `--ui` in editor.css with Geist as the fallback (12px is the workhorse size); Geist Mono for code paths. Panel fields and toggles follow Paper's exact control style (24px, 6px corners, flat 5% track, soft raised chosen item). Spacing: 4 / 8 / 12 / 16. Radii: 4 / 6 / 10.
 
