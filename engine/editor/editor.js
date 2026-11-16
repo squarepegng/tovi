@@ -911,9 +911,46 @@
     m.style.left = Math.max(8, Math.min(innerWidth - w - 8, at.x)) + 'px';
     m.style.top = Math.max(8, Math.min(innerHeight - h - 8, at.y)) + 'px';
     m._items = items;
+    m._opener = document.activeElement;
     const inp = m.querySelector('input');
-    if (inp) setTimeout(() => inp.focus(), 0);
+    // Keyboard: focus goes into the menu (its field, or the first item); arrows move, Esc returns to the button.
+    setTimeout(() => (inp || m.querySelector('[role=menuitem]:not([disabled])'))?.focus({ preventScroll: true }), 0);
   }
+  // Dialogs: focus moves in when one opens (its first field, else its first button), Tab stays inside, and
+  // focus returns to whatever opened it when it closes.
+  (() => {
+    const md = $('modal');
+    if (!md) return;
+    let opener = null, wasOpen = false;
+    const focusables = () => [...md.querySelectorAll('input:not([disabled]):not([type=hidden]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
+    new MutationObserver(() => {
+      const open = !md.hidden && !!md.firstElementChild;
+      if (open && !wasOpen) {
+        opener = md.contains(document.activeElement) ? opener : document.activeElement;
+        setTimeout(() => { if (md.contains(document.activeElement)) return; const f = focusables(); (f.find((x) => /^(INPUT|TEXTAREA)$/.test(x.tagName) && !x.disabled) || f.find((x) => !x.matches('[data-act="closeModal"]')) || f[0])?.focus({ preventScroll: true }); }, 30);
+      } else if (!open && wasOpen) { if (opener?.isConnected) opener.focus({ preventScroll: true }); opener = null; }
+      wasOpen = open;
+    }).observe(md, { attributes: true, attributeFilter: ['hidden'], childList: true });
+    md.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const f = focusables();
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    });
+  })();
+  $('menu').addEventListener('keydown', (e) => {
+    const m = $('menu'), list = [...m.querySelectorAll('[role=menuitem]:not([disabled])')];
+    const i = list.indexOf(document.activeElement);
+    const go = (n) => { e.preventDefault(); list[(n + list.length) % list.length]?.focus(); };
+    if (e.key === 'ArrowDown') go(i + 1);
+    else if (e.key === 'ArrowUp') go(i < 0 ? list.length - 1 : i - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(list.length - 1);
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); m._opener?.focus?.(); }
+    else if (e.key === 'Tab') closeMenu();
+  });
   const closeMenu = () => { $('menu').hidden = true; };
   const below = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.bottom + 6 }; };
   $('menu').addEventListener('click', (e) => {
