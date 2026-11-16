@@ -6,6 +6,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { githubLogin, isMine } from './setup.mjs';
+import { mainCss } from './tailwind4.mjs';
 import { redact } from './log.mjs';
 
 const redactLog = (s) => redact(s);
@@ -66,7 +67,8 @@ export function appProblem(dir) {
   if (!d.next && !d.vite) return 'Tovi supports apps built with Vite or Next.js, and couldn’t tell how this one is built.';
   if (d.next && (installedMajor(dir, 'next') ?? major(d.next)) < 13) return 'This app uses Next.js 12 or older. Tovi needs Next.js 13 or newer.';
   if (!d.tailwindcss && !tw) return 'This app isn’t styled with Tailwind CSS, which Tovi uses to change styles.';
-  if ((installedMajor(dir, 'tailwindcss') ?? major(d.tailwindcss)) >= 4) return 'This app uses Tailwind CSS v4. Tovi works with Tailwind v3 today; v4 support is coming.';
+  // Tailwind v4 keeps its theme in CSS: Tovi needs the stylesheet that imports Tailwind.
+  if ((installedMajor(dir, 'tailwindcss') ?? major(d.tailwindcss)) >= 4) return mainCss(dir) ? null : 'This app uses Tailwind CSS v4, and Tovi couldn’t find the CSS file that loads it (the one with @import "tailwindcss").';
   if (!tw) return 'Tovi couldn’t find this app’s tailwind.config file.';
   return null;
 }

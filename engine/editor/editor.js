@@ -110,14 +110,27 @@
   };
   const CSSPROP = { bg: 'backgroundColor', color: 'color', borderC: 'borderTopColor' };
   // The element's colour for a property, with its transparency.
+  // Any CSS colour → [r, g, b, a 0–1]. Browsers report Tailwind v4 colours as oklch(), not rgb(), so anything
+  // that isn't plain rgb() is drawn on a 1×1 canvas and read back as sRGB.
+  const RGBA_CV = document.createElement('canvas'); RGBA_CV.width = RGBA_CV.height = 1;
+  const RGBA_CX = RGBA_CV.getContext('2d', { willReadFrequently: true });
+  function rgbaOf(c) {
+    const s = String(c || '').trim();
+    if (!s || s === 'transparent') return [0, 0, 0, 0];
+    if (/^rgba?\(/i.test(s)) { const m = s.match(/[\d.]+/g) || []; return [+m[0] || 0, +m[1] || 0, +m[2] || 0, m.length > 3 ? +m[3] : 1]; }
+    RGBA_CX.clearRect(0, 0, 1, 1); RGBA_CX.fillStyle = '#000'; RGBA_CX.fillStyle = s; RGBA_CX.fillRect(0, 0, 1, 1);
+    const d = RGBA_CX.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], Math.round((d[3] / 255) * 100) / 100];
+  }
+  const rgbaNums = (c) => { const v = rgbaOf(c); return v[3] < 1 ? v.map(String) : v.slice(0, 3).map(String); };
   function colorNow(p) {
-    const m = S.sel?.el?.isConnected ? String(cs(S.sel.el)[CSSPROP[p]] || '').match(/[\d.]+/g) : null;
+    const m = S.sel?.el?.isConnected ? rgbaNums(cs(S.sel.el)[CSSPROP[p]] || 'rgb(255,255,255)') : null;
     if (!m) return { hex: 'FFFFFF', a: 100 };
     return { hex: m.slice(0, 3).map((x) => ('0' + Math.round(+x).toString(16)).slice(-2)).join('').toUpperCase(), a: m.length > 3 ? Math.round(+m[3] * 100) : 100 };
   }
   const cpOut = (c) => '#' + hsvToHex(c.h, c.s, c.v) + (c.a >= 100 ? '' : ('0' + Math.round(c.a * 2.55).toString(16)).slice(-2).toUpperCase());
   const rgbHex = (c) => {
-    const m = String(c).match(/[\d.]+/g);
+    const m = String(c || '').trim() ? rgbaNums(c) : null;
     if (!m) return '';
     if (m.length > 3 && +m[3] === 0) return 'transparent';
     return '#' + m.slice(0, 3).map((x) => ('0' + Math.round(+x).toString(16)).slice(-2)).join('').toUpperCase();
@@ -183,7 +196,7 @@
     if (!el?.isConnected) return out;
     const layers = cs(el).boxShadow.split(/,(?![^(]*\))/).map((x) => x.trim()).filter((x) => x && x !== 'none');
     for (const l of layers) {
-      const col = l.match(/rgba?\([^)]*\)/)?.[0] || 'rgb(0,0,0)', m = col.match(/[\d.]+/g).map(Number);
+      const col = l.match(/(rgba?|oklch|oklab|lab|lch|color|hsla?)\([^)]*\)/)?.[0] || 'rgb(0,0,0)', m = rgbaOf(col);
       const a = m.length > 3 ? m[3] : 1, n = l.replace(col, '').match(/-?[\d.]+px/g)?.map(parseFloat) || [];
       if (!a || (!n.some(Boolean))) continue;
       return { inset: /inset/.test(l), x: n[0] || 0, y: n[1] || 0, blur: n[2] || 0, spread: n[3] || 0, hex: m.slice(0, 3).map((x) => ('0' + Math.round(x).toString(16)).slice(-2)).join('').toUpperCase(), a: Math.round(a * 100) };
@@ -215,7 +228,7 @@
     const doc = D || document, probe = doc.createElement('span');
     probe.style.color = String(css || '#000').replace('<alpha-value>', '1');
     doc.body.appendChild(probe);
-    const m = getComputedStyle(probe).color.match(/[\d.]+/g) || ['0', '0', '0'];
+    const m = rgbaNums(getComputedStyle(probe).color);
     probe.remove();
     return { hex: m.slice(0, 3).map((x) => ('0' + Math.round(+x).toString(16)).slice(-2)).join('').toUpperCase(), a: m.length > 3 ? Math.round(+m[3] * 100) : 100 };
   }
@@ -905,6 +918,7 @@
       ...(p.branch ? [{ label: `Branch: ${p.branch}`, disabled: true }] : []),
       { label: 'All projects', run: () => window.open('http://localhost:4100/#projects', '_blank') },
       { label: 'Help', run: () => window.open('http://localhost:4100/#help', '_blank') },
+      { label: 'Report a problem', run: () => window.open('http://localhost:4100/#report', '_blank') },
       '-',
       { label: S.direction ? `Design direction: ${dirName()}` : 'Set a design direction…', run: () => openDirection() },
       { label: S.minUI ? 'Show panels' : 'Hide panels', kbd: '⇧\\', run: () => toggleMinUI() },
@@ -1264,7 +1278,7 @@
     const el = S.sel?.el;
     if (!el?.isConnected) return 100;
     const c = cs(el)[{ bg: 'backgroundColor', color: 'color', borderC: 'borderTopColor' }[p]] || '';
-    const m = c.match(/[\d.]+/g);
+    const m = c ? rgbaNums(c) : null;
     return m && m.length > 3 ? Math.round(+m[3] * 100) : 100;
   }
   document.addEventListener('change', (e) => {
@@ -1328,7 +1342,7 @@
     if (raw == null) return 'transparent';
     const css = raw === 'transparent' ? 'rgba(0,0,0,0)' : swatch(raw);
     if (!op) return css;
-    const m = String(toCssRgb(css)).match(/[\d.]+/g) || [0, 0, 0, 1];
+    const m = rgbaOf(toCssRgb(css));
     const a = (m.length > 3 ? +m[3] : 1) * (parseFloat(op) / 100);
     return `rgba(${m[0]}, ${m[1]}, ${m[2]}, ${a})`;
   }
@@ -2493,7 +2507,7 @@
       $('modal').innerHTML = `<section class="dialog" role="dialog" aria-modal="true"><div class="db" style="padding:20px;gap:10px">
         <span style="display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:var(--raised)">${ico('check', 16)}</span>
         <h2 style="margin:0;font-size:18px">${r.updated ? 'Pull request updated' : r.needsGitHubStep ? 'Branch pushed' : 'Pull request ready'}</h2>
-        <span class="note">${r.files.length ? `${r.files.length} file${r.files.length === 1 ? '' : 's'}` : 'Your changes'} on <span class="mono">${esc(r.branch)}</span>${r.base ? ` → <span class="mono">${esc(r.base)}</span>` : ''}.${r.needsGitHubStep ? ' Open the link to finish creating the pull request on GitHub.' : ''}</span>
+        <span class="note">${r.files.length ? `${r.files.length} file${r.files.length === 1 ? '' : 's'}` : 'Your changes'} on <span class="mono">${esc(r.branch)}</span>${r.base ? ` → <span class="mono">${esc(r.base)}</span>` : ''}.${r.needsGitHubStep ? ` ${r.ghProblem ? esc(r.ghProblem) : 'Open the link to finish creating the pull request on GitHub.'}` : ''}</span>
         ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a>` : ''}</div>
         <div class="df"><button class="primary solo" data-act="closeModal">Done</button></div></section>`;
       S.project = await api('/project').catch(() => S.project);
@@ -2803,7 +2817,7 @@
   function aiContext() {
     let theme = null;
     try {
-      const bg = getComputedStyle(D.body).backgroundColor, n = (bg.match(/[\d.]+/g) || []).map(Number);
+      const bg = getComputedStyle(D.body).backgroundColor, n = rgbaOf(bg);
       if (n.length >= 3 && !(n.length === 4 && n[3] === 0)) theme = 0.299 * n[0] + 0.587 * n[1] + 0.114 * n[2] < 128 ? 'dark' : 'light';
     } catch {}
     return { page: pageName(S.path), path: S.path, device: DEV_LABEL[S.device], width: W?.innerWidth, size: bpParam()?.label?.toLowerCase(), theme, selected: S.sel ? dName(S.sel.el) : null };

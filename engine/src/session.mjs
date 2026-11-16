@@ -5,6 +5,7 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import { readPerson } from './person.mjs';
+import { logError, logEvent } from './log.mjs';
 import { KerfError } from './edit.mjs';
 import { parseCode } from './ast.mjs';
 import { chromePath, realShots } from './shots.mjs';
@@ -43,7 +44,7 @@ export function createSession(webRoot, editor) {
     } catch (e) {
       try { fs.rmSync(tmp, { force: true }); } catch {}
       saveError = `Tovi couldn’t save this project’s history (${e.code || e.message}). Your edits are in the files, but undo and versions may not survive a restart. Check there’s free disk space.`;
-      console.error('Tovi: saving history failed:', e.message);
+      logError('recovery', e, { what: 'save history' });
       return false;
     }
   }
@@ -58,7 +59,7 @@ export function createSession(webRoot, editor) {
       loadProblem = d
         ? 'Tovi’s saved history for this project was damaged, so it loaded the copy from the save before. The last change may be missing from undo and versions.'
         : 'Tovi’s saved history for this project was damaged and there was no backup, so undo and versions start fresh. Your files weren’t changed.';
-      console.error(`Tovi: ${loadProblem} (kept as ${path.relative(webRoot, aside)})`);
+      logError('recovery', { name: 'KerfError', message: loadProblem }, { kept: path.relative(webRoot, aside) });
     } else if (!d) d = readSaved(BAK); // stopped between the two renames
     if (!d) return;
     // A restart in the middle of "show before" or PR pictures: put the real files back first.
@@ -316,7 +317,11 @@ export function createSession(webRoot, editor) {
   async function pullRequest(opts) {
     if (busy) throw new KerfError('Tovi is already handing off. Wait for it to finish.');
     busy = opts.dryRun ? null : 'handoff';
-    try { return await handOff(opts); } finally { busy = null; }
+    try {
+      const r = await handOff(opts);
+      if (!opts.dryRun) logEvent('pr', r.updated ? 'Hand off updated a pull request' : 'Hand off', { files: r.files?.length, pictures: r.pictures, viaGh: !r.needsGitHubStep });
+      return r;
+    } finally { busy = null; }
   }
   async function handOff({ title, body, dryRun, origin }) {
     if (peek) throw new KerfError('Close the before view first.');
@@ -333,7 +338,9 @@ export function createSession(webRoot, editor) {
     const up = spawnSync('git', ['rev-list', '--count', '@{u}..HEAD'], { cwd: info.root, encoding: 'utf8' });
     const unpushed = onKerf && (up.status !== 0 || +up.stdout.trim() > 0);
     if (!info.files.length && !(reuse && unpushed)) throw new KerfError(pr && pr.state !== 'OPEN' ? 'Everything here is already in a pull request.' : 'There are no changes to send yet.');
-    const branch = reuse ? info.branch : `kerf/${slug(title)}-${stamp()}`;
+    let branch = reuse ? info.branch : `kerf/${slug(title)}-${stamp()}`;
+    // Two hand offs with the same title in the same minute: keep the names apart.
+    for (let i = 2; !reuse && spawnSync('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], { cwd: info.root }).status === 0; i++) branch = `kerf/${slug(title)}-${stamp()}-${i}`;
     const base = onKerf ? handoff.bases[info.branch] || null : info.branch;
     const plan = { branch, base, files: info.files, title };
     if (dryRun) return { dryRun: true, reuse, unpushed, ...plan };
@@ -365,7 +372,7 @@ export function createSession(webRoot, editor) {
     try { git(['push', '-u', 'origin', branch], info.root); } catch (e) { throw pushError(e.message, branch); }
     const pics = shots.length ? picturesMarkdown(info, branch, shots, id) : '';
     const withPics = (t) => (pics ? `${t}\n\n${pics}` : t);
-    let url = null, updated = false, viaGh = false;
+    let url = null, updated = false, viaGh = false, ghProblem = null;
     if (info.gh && reuse && pr?.url) {
       // An open PR from this branch: the push updated it. Say what's new in a comment.
       url = pr.url; updated = true; viaGh = true;
@@ -373,9 +380,18 @@ export function createSession(webRoot, editor) {
     } else if (info.gh) {
       const made = spawnSync('gh', ['pr', 'create', '--head', branch, ...(base ? ['--base', base] : []), '--title', title, '--body', withPics(String(body || ''))], { cwd: info.root, encoding: 'utf8' });
       if (made.status === 0) { url = made.stdout.trim().split('\n').pop(); viaGh = true; }
+      else {
+        // The branch is pushed either way; say why the pull request itself needs one more click on GitHub.
+        const err = String(made.stderr || '');
+        ghProblem = /auth|login|token|401/i.test(err) ? 'Your GitHub sign-in has expired, so Tovi couldn’t open the pull request itself. Sign in again from Tovi’s start page; for now, finish it on GitHub.'
+          : /already exists/i.test(err) ? 'A pull request for this branch already exists on GitHub.'
+          : /No commits between|must be a collaborator|permission/i.test(err) ? 'GitHub didn’t let this account open the pull request. Finish it on GitHub, or ask for access to the repository.'
+          : 'GitHub didn’t open the pull request automatically. Finish it on GitHub.';
+        logError('github', { name: 'KerfError', message: `gh pr create failed: ${err.split('\n')[0]}` });
+      }
     }
     if (!url && info.repo) url = `https://github.com/${info.repo}/compare/${base ? `${encodeURIComponent(base)}...` : ''}${encodeURIComponent(branch)}?expand=1`;
-    return { ...plan, url, updated, needsGitHubStep: !viaGh, pictures: !!pics };
+    return { ...plan, url, updated, needsGitHubStep: !viaGh, ghProblem, pictures: !!pics };
   }
 
   ignoreInGit();

@@ -67,6 +67,22 @@ function rgbToHsl(r, g, b) {
   return [h * 60, s * 100, l * 100];
 }
 const nums = (s) => String(s).replace(/\/.*$/, '').match(/-?[\d.]+/g)?.map(Number) || [];
+// OKLCH (Tailwind v4 and shadcn's default) ↔ sRGB, using Björn Ottosson's published OKLab matrices.
+const gamma = (x) => (x <= 0.0031308 ? 12.92 * x : 1.055 * Math.pow(x, 1 / 2.4) - 0.055) * 255;
+const linear = (c) => { c /= 255; return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+function oklchToRgb(L, C, H) {
+  const a = C * Math.cos((H * Math.PI) / 180), b = C * Math.sin((H * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s2 = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [gamma(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s2), gamma(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s2), gamma(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s2)];
+}
+function rgbToOklch(r, g, b) {
+  [r, g, b] = [r, g, b].map(linear);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s2 = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s2, A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s2, B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s2;
+  const C = Math.sqrt(A * A + B * B);
+  return [L, C, C < 1e-4 ? 0 : ((Math.atan2(B, A) * 180) / Math.PI + 360) % 360];
+}
+const oklchParts = (v) => { const m = String(v).match(/oklch\(\s*([\d.]+)(%?)\s+([\d.]+)\s+([\d.]+)(?:deg)?\s*(\/\s*[^)]+)?\)/i); return m ? { L: m[2] ? +m[1] / 100 : +m[1], pct: !!m[2], C: +m[3], H: +m[4], alpha: m[5] || '' } : null; };
 function parseHex(h) {
   let x = String(h).trim().replace(/^#/, '');
   if (x.length === 3) x = [...x].map((c) => c + c).join('');
@@ -76,6 +92,8 @@ function parseHex(h) {
 export function valueToHex(value, fn) {
   const v = String(value).trim();
   if (/^#[0-9a-f]{3,8}$/i.test(v)) return toHexRGB(...parseHex(v));
+  const ok = /^oklch\(/i.test(v) && oklchParts(v);
+  if (ok) return toHexRGB(...oklchToRgb(ok.L, ok.C, ok.H));
   const direct = v.match(/^(rgba?|hsla?)\((.*)\)$/i);
   if (direct) { const n = nums(direct[2]); return /^rgb/i.test(direct[1]) ? toHexRGB(n[0], n[1], n[2]) : toHexRGB(...hslToRgb(n[0], n[1], n[2])); }
   const n = nums(v);
@@ -91,6 +109,11 @@ export function hexToValue(hex, old, fn) {
   const v = String(old).trim();
   const comma = v.includes(',');
   if (/^#/.test(v)) return toHexRGB(...rgb);
+  if (/^oklch\(/i.test(v)) {
+    const o = oklchParts(v) || { pct: false, alpha: '' };
+    const [L, C, H] = rgbToOklch(...rgb), r3 = (x) => Math.round(x * 1000) / 1000;
+    return `oklch(${o.pct ? `${r3(L * 100)}%` : r3(L)} ${r3(C)} ${r3(H)}${o.alpha ? ` ${o.alpha.trim()}` : ''})`;
+  }
   if (/^rgba?\(/i.test(v)) return `rgb(${rgb.join(comma ? ', ' : ' ')})`;
   if (/^hsla?\(/i.test(v)) { const [h, s, l] = rgbToHsl(...rgb); return `hsl(${Math.round(h)}${comma ? ',' : ''} ${Math.round(s)}%${comma ? ',' : ''} ${Math.round(l)}%)`; }
   if (fn === 'rgb') return rgb.join(comma ? ', ' : ' ');

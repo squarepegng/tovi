@@ -9,6 +9,10 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tagSource } from './ast.mjs';
 import { checkRequest, readJson } from './guard.mjs';
+import { logError, logEvent } from './log.mjs';
+
+// Which part of Tovi a route belongs to, for the error log.
+const AREA = (r) => (/^\/(ai|diagnose|images\/illustrate)/.test(r) ? 'ai' : r === '/pr' ? 'pr' : /^\/(edit|structure|undo|token|fonts|upload)$/.test(r) ? 'edit' : /^\/(restore|peek|unpeek|version|rename)$/.test(r) ? 'recovery' : /^\/(account|accounts)$/.test(r) ? 'github' : 'editor');
 import { loadTheme } from './tailwind.mjs';
 import { createEditor, KerfError } from './edit.mjs';
 import { propose, diagnose, aiConfig, PROVIDERS, MODELS, listModels } from './ai.mjs';
@@ -294,7 +298,12 @@ export async function createKerf(webRoot) {
         }
         return send(404, { error: 'Not found' });
       } catch (e) {
-        send(e instanceof KerfError ? 422 : e.status || 500, { error: e.message });
+        // Every failure is logged with an ID (secrets removed). Explained problems keep their plain message;
+        // unexpected ones say what to do and quote the ID, so a report can be matched to the log.
+        const route = req.url.split('?')[0];
+        const id = logError(AREA(route), e, { route });
+        if (e instanceof KerfError || e.status) return send(e instanceof KerfError ? 422 : e.status, { error: e.message, id });
+        send(500, { error: `Something went wrong in Tovi (${id}). Try again; if it keeps happening, use Report a problem in Help.`, id });
       }
     },
   };
