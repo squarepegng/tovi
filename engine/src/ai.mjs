@@ -13,6 +13,7 @@ import { checkProp } from './props.mjs';
 import { checkSnippet } from './structure.mjs';
 
 import { envKey as envValue } from './env.mjs';
+import { recordUsage } from './usage.mjs';
 
 export const PROPS = ['hide', 'clip', 'case', 'decor', 'cols', 'bg', 'color', 'borderC', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'align', 'radius', 'rTL', 'rTR', 'rBR', 'rBL', 'padX', 'padY', 'gap', 'borderW', 'opacity', 'shadow', 'mT', 'mB', 'fontFamily', 'fit', 'gradient', 'clipText', 'mX', 'mY', 'w', 'h', 'layout', 'alignItems', 'justify', 'wrap'];
 const NUMERIC = new Set(['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'radius', 'rTL', 'rTR', 'rBR', 'rBL', 'padX', 'padY', 'gap', 'borderW', 'opacity']);
@@ -347,7 +348,7 @@ function relax(node) {
   for (const v of Object.values(node)) relax(v);
   return node;
 }
-const PROPOSAL_SCHEMA = () => { const { $schema, ...rest } = z.toJSONSchema(Proposal, { io: 'input' }); return relax(rest); };
+export const PROPOSAL_SCHEMA = () => { const { $schema, ...rest } = z.toJSONSchema(Proposal, { io: 'input' }); return relax(rest); };
 const EDIT_NULLS = ['note', 'text', 'target', 'token', 'code', 'moveDir', 'swapTo', 'insertPosition', 'insertJsx', 'group', 'image'];
 async function askOther(provider, model, key, { systemText, history8, lastContent, light, schema = PROPOSAL_SCHEMA(), parse = parseProposal }) {
   const text = (b) => b.type === 'text' ? b.text : null;
@@ -507,6 +508,7 @@ export async function propose({ request, targets, history = [], images = [], tok
   } else {
     ({ p, usedModel, usage } = await askOther(provider, model, key, { systemText, history8, lastContent, light: light || fast }));
   }
+  recordUsage({ kind: 'chat', provider, model: usedModel || model, usage });
 
   const edits = [];
   const known = (nm) => !!library.findIcon(nm) || library.componentList().has(nm);
@@ -601,7 +603,7 @@ export async function propose({ request, targets, history = [], images = [], tok
 
 
 /* ---------- Diagnose: a design review of a screen, as notes pinned to the elements ---------- */
-const Diagnosis = z.object({
+export const Diagnosis = z.object({
   summary: z.string().describe('One plain sentence on the overall state of what was reviewed'),
   findings: z.array(z.object({
     title: z.string().describe('2 to 5 words naming the issue, e.g. "Mixed greys in body text"'),
@@ -659,12 +661,15 @@ export async function diagnose({ targets, screen = null, focus = null, context =
       if (e instanceof Anthropic.APIError) { console.error('Tovi AI error:', e.status, e.message); throw new KerfError(`Claude couldn’t answer (${e.status}). Try again.`); }
       throw e;
     }
+    recordUsage({ kind: 'diagnose', provider, model: res.model || model, usage: { input: res.usage?.input_tokens, output: res.usage?.output_tokens, cacheRead: res.usage?.cache_read_input_tokens, cacheWrite: res.usage?.cache_creation_input_tokens } });
     d = res.parsed_output;
     if (!d) throw new KerfError('The review couldn’t be read. Try again.');
   } else {
     const parse = (raw) => { let o; try { o = JSON.parse(String(raw || '').replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { throw new KerfError('The review couldn’t be read. Try again.'); } (o?.findings || []).forEach((f) => { if (f && f.quick === undefined) f.quick = null; }); const r = Diagnosis.safeParse(o); if (!r.success) throw new KerfError('The review couldn’t be read. Try again.'); return r.data; };
     const { $schema, ...schema } = z.toJSONSchema(Diagnosis, { io: 'input' });
-    ({ p: d } = await askOther(provider, model, key, { systemText, history8: [], lastContent, schema, parse }));
+    let u, um;
+    ({ p: d, usage: u, usedModel: um } = await askOther(provider, model, key, { systemText, history8: [], lastContent, schema, parse }));
+    recordUsage({ kind: 'diagnose', provider, model: um || model, usage: u });
   }
   // Keep only findings that point at elements we were given; most important first.
   const ids = new Set(targets.map((t) => t.loc));

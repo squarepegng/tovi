@@ -13,6 +13,7 @@ import { execFile } from 'node:child_process';
 import { checkRequest, readJson } from '../src/guard.mjs';
 import { doctor, installGit, startGithubLogin, githubLoginStatus, cancelGithubLogin, myRepos } from '../src/setup.mjs';
 import { logError, logEvent, buildReport, saveReport } from '../src/log.mjs';
+import { monthUsage } from '../src/usage.mjs';
 import { MODELS, PROVIDERS, listModels } from '../src/ai.mjs';
 
 import { readEnvFile, saveEnv as setEnv } from '../src/env.mjs';
@@ -122,6 +123,7 @@ async function route(req, res) {
     return send(res, 200, { ok: true });
   }
   if (req.method === 'GET' && req.url.startsWith('/api/models?')) return send(res, 200, await listModels(new URL(req.url, 'http://x').searchParams.get('provider')));
+  if (req.method === 'GET' && req.url === '/api/usage') return send(res, 200, monthUsage());
   if (req.method === 'GET' && req.url === '/api/me') return send(res, 200, { name: readPerson(), login: ghLogin, avatar: ghLogin ? `https://github.com/${ghLogin}.png?size=96` : null });
   if (req.method === 'POST' && req.url === '/api/me') {
     const body = await readJson(req);
@@ -523,6 +525,9 @@ pre.rep{max-height:220px}
             <div class="ctl"><select id="aiModel" aria-label="Model"></select></div></div>
         </div>
       </div>
+      <div><h2>Usage this month</h2>
+        <div class="rows"><div class="srow"><div class="tx"><b id="useCost">–</b><span class="hint" id="useHint">AI requests made from this Mac, with an estimate at your provider’s list prices. Your provider’s bill is the exact figure.</span></div></div></div>
+      </div>
       <div><h2>Photos</h2>
         <div class="rows">
           <div class="srow"><div class="tx"><b>Unsplash <span class="hint">(optional, free)</span></b><span class="hint" id="ustat">Checking…</span><span class="hint">Create an app at <a href="https://unsplash.com/oauth/applications" target="_blank" rel="noopener">unsplash.com/developers</a> and paste its Access Key.</span></div>
@@ -706,6 +711,7 @@ async function loadKey(){const s=await (await fetch('/api/key-status')).json();
   AI=s;if(!vp)vp=s.provider;renderAI();
   $('ustat').innerHTML=s.unsplash?'<span class="ok">Saved.</span> Photo search is on.':'Not set: photo search is off.';
   $('keyBanner').hidden=s.provider==='anthropic'?!!s.set:!!s[s.provider];}
+async function loadUsage(){try{const u=await (await fetch('/api/usage')).json();$('useCost').textContent=u.requests?'About $'+u.cost.toFixed(2)+' · '+u.requests+' request'+(u.requests===1?'':'s'):'No AI requests yet this month';if(u.uncosted)$('useHint').textContent=u.uncosted+' request'+(u.uncosted===1?'':'s')+' used a model Tovi has no price for, so the estimate leaves '+(u.uncosted===1?'it':'them')+' out. Your provider’s bill is the exact figure.'}catch{}}
 async function loadAbout(){try{const a=await (await fetch('/api/about')).json();$('ver').textContent='v'+a.version;$('aver').textContent=a.version;$('adir').textContent=a.projectsDir+' (Tovi’s copies of the repos you open)';}catch{}}
 $('uf').addEventListener('submit',async e=>{e.preventDefault();const r=await fetch('/api/unsplash-key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:$('uin').value})});const j=await r.json();if(!r.ok){$('uerr').textContent=j.error;return}$('uin').value='';$('uerr').textContent='';loadKey()});
 $('kf').addEventListener('submit',async e=>{e.preventDefault();const r=await fetch('/api/key',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key:$('kin').value})});const j=await r.json();if(!r.ok){$('kerr').textContent=j.error;return}$('kin').value='';$('kerr').textContent='';loadKey()});
@@ -759,7 +765,7 @@ function stab(t){t=['account','ai','look','about'].includes(t)?t:'account';docum
 document.querySelector('.stabs').addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(b)stab(b.dataset.st)});
 try{stab(localStorage.getItem('kerf.stab'))}catch{stab('account')}
 $('nmIn').addEventListener('change',()=>$('nmf').requestSubmit());
-loadKey();loadRecent();loadAbout();loadMe();poll();loadDoctor();
+loadKey();loadRecent();loadAbout();loadMe();poll();loadDoctor();loadUsage();
 // Quit: stops Tovi and every app it started (unsent edits are already saved in each project).
 $('quitBtn').addEventListener('click',async e=>{e.preventDefault();try{await fetch('/api/quit',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})}catch{}document.body.innerHTML='<main style="display:grid;place-items:center;min-height:100vh;color:var(--ink2)">Tovi has quit. Open the Tovi app to start it again.</main>'});
 // Report a problem: preview exactly what would be shared; saving keeps a copy in ~/Kerf/reports and opens a

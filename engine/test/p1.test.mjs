@@ -192,3 +192,42 @@ test('hand off: a type error in a file Tovi changed blocks it; one elsewhere doe
     assert.match(r.branch, /^kerf\/y-/);
   } finally { restore(); }
 });
+
+/* ---------- AI: schema limits and the usage log ---------- */
+
+import { PROPOSAL_SCHEMA } from '../src/ai.mjs';
+import { costOf, recordUsage, monthUsage } from '../src/usage.mjs';
+
+// The provider rejects structured-output schemas with more than 16 nullable/union fields, or that compile too
+// large (HANDOFF §7). This catches a new field that would break every AI call, without spending a request.
+test('AI proposal schema stays inside the provider’s limits', () => {
+  let unions = 0;
+  const walk = (x) => {
+    if (!x || typeof x !== 'object') return;
+    if (Array.isArray(x)) return x.forEach(walk);
+    if (x.anyOf || (Array.isArray(x.type) && x.type.length > 1)) unions++;
+    for (const v of Object.values(x)) walk(v);
+  };
+  const s = PROPOSAL_SCHEMA();
+  walk(s);
+  assert.ok(unions <= 16, `${unions} nullable/union fields (limit 16)`);
+  assert.ok(JSON.stringify(s).length < 9000, 'schema has grown a lot; re-test with a cheap call before shipping');
+});
+
+test('usage: cost per request at list prices, monthly totals, unknown models counted but not costed', () => {
+  assert.equal(costOf('claude-opus-5-5', { input: 1e6, output: 1e6 }), 24);
+  assert.equal(costOf('claude-haiku-5-5', { input: 2e6 }), 0.2);
+  assert.equal(costOf('gpt-x', { input: 1e6 }), null);
+  const home = process.env.HOME;
+  process.env.HOME = tmp('usage');
+  try {
+    recordUsage({ kind: 'chat', provider: 'anthropic', model: 'claude-opus-5-5', usage: { input: 10000, output: 2000, cacheRead: 50000 } });
+    recordUsage({ kind: 'diagnose', provider: 'openai', model: 'gpt-x', usage: { input: 1000, output: 100 } });
+    const m = monthUsage();
+    assert.equal(m.requests, 2);
+    assert.equal(m.uncosted, 1);
+    assert.equal(m.byKind.chat.requests, 1);
+    assert.ok(m.cost > 0.08 && m.cost < 0.1); // 0.04 + 0.04 + 0.01
+    assert.equal(fs.statSync(path.join(process.env.HOME, 'Kerf', 'usage.jsonl')).mode & 0o777, 0o600);
+  } finally { process.env.HOME = home; }
+});

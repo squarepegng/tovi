@@ -10,6 +10,7 @@ import { KerfError } from './edit.mjs';
 const MODEL = 'claude-opus-5-5';
 export { envKey, saveEnv } from './env.mjs';
 import { envKey } from './env.mjs';
+import { recordUsage } from './usage.mjs';
 
 /* ---------- photos (Unsplash) ---------- */
 export async function searchPhotos(q, orientation) {
@@ -102,6 +103,7 @@ Rules for every SVG:
     if (e instanceof Anthropic.APIError) { console.error('Tovi illustrate error:', e.status, e.message); throw new KerfError(`Claude couldn’t draw this (${e.status}). Try again.`); }
     throw e;
   }
+  recordUsage({ kind: 'illustrate', provider: 'anthropic', model: res.model || MODEL, usage: { input: res.usage?.input_tokens, output: res.usage?.output_tokens, cacheRead: res.usage?.cache_read_input_tokens, cacheWrite: res.usage?.cache_creation_input_tokens } });
   if (res.stop_reason === 'refusal') throw new KerfError('Claude declined to draw this. Try describing it differently.');
   if (res.stop_reason === 'max_tokens') throw new KerfError('The drawing got too detailed to finish. Try a simpler description, or ask for fewer options.');
   const options = (res.parsed_output?.options || []).map((o) => ({ title: String(o.title || 'Illustration').slice(0, 60), svg: cleanSvg(o.svg) })).filter((o) => o.svg);
