@@ -485,11 +485,33 @@
   const q = (loc) => `[data-kerf="${CSS.escape(loc)}"],[data-kerf-use="${CSS.escape(loc)}"]`;
   const sameLoc = (el) => (D ? D.querySelectorAll(defOf(el) ? `[data-kerf="${CSS.escape(defOf(el))}"]` : `[data-kerf-use="${CSS.escape(useOf(el))}"]`) : []);
 
+  // First edit, guided once: select → change → hand off. One quiet pill above the toolbar, never in the way;
+  // × or Esc ends it for good. Kept in this browser (kerf.coach).
+  const COACH = ['Click anything on the screen to select it', 'Now change something on the right, like padding or colour', 'Looks right? Hand off sends it to your developers as a pull request'];
+  const coachAt = () => { try { const v = localStorage.getItem('kerf.coach'); return v === 'done' ? -1 : +v || 0; } catch { return -1; } };
+  function coach(step) {
+    const now = coachAt();
+    if (now < 0 || (step != null && step <= now && step !== 0)) { if (step == null) renderCoach(); return; }
+    if (step != null) { try { localStorage.setItem('kerf.coach', step >= COACH.length ? 'done' : String(step)); } catch {} }
+    renderCoach();
+  }
+  function renderCoach() {
+    let el = $('coach');
+    const at = coachAt();
+    if (at < 0 || S.mode !== 'edit') { el?.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'coach'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    // Centred over the toolbar (which is centred over the canvas, not the window), with clear space above it.
+    const bar = $('bar')?.getBoundingClientRect();
+    if (bar?.width) { el.style.left = `${bar.left + bar.width / 2}px`; el.style.bottom = `${innerHeight - bar.top + 10}px`; }
+    el.innerHTML = `<span class="cN">${at + 1}/3</span><span>${COACH[at]}</span><button data-act="coachEnd" aria-label="Stop the tips" title="Stop the tips">${ico('x', 12)}</button>`;
+  }
+  const coachEnd = () => { try { localStorage.setItem('kerf.coach', 'done'); } catch {} $('coach')?.remove(); };
   async function select(el) {
     S.srcScope = 'key';
     S.iconQ = null;
     closeIconPop?.();
     if (!el) { S.multi = []; S.sel = null; S.cpick = S.cp = null; renderPanel(); renderLayers(); chatCtx(); return; }
+    if (coachAt() === 0) coach(1);
     S.pageSel = false;
     const list = [...sameLoc(el)], prev = S.sel;
     S.ctxOff = false;
@@ -686,6 +708,7 @@
     if (S.sel?.el && stillShows(S.sel.el)) await commit({ ops: override });
   }
   function afterEdit() {
+    if (coachAt() === 1) coach(2);
     // Give Vite and Tailwind a moment to reload, then show the real result.
     [250, 700, 1500].forEach((ms) => setTimeout(() => { clearPreview(); refind(); loadInfo(); renderLayers(); }, ms));
     refreshVersions();
@@ -1905,6 +1928,7 @@
     if (st) st.media = picking() || (S.mode === 'edit' && S.tool === 'annotate') ? 'all' : 'not all';
   }
   function renderAll() {
+    renderCoach();
     renderTop(); renderBar(); renderLeft(); renderPanel(); renderAsk(); renderMarks();
   }
 
@@ -2273,7 +2297,8 @@
       case 'history': S.side = S.side === 'history' ? 'design' : 'history'; if (S.side === 'history') refreshVersions(); renderAll(); break;
       case 'peek': peek(+v); break;
       case 'restore': restore(+v); break;
-      case 'pr': openPR(); break;
+      case 'pr': if (coachAt() === 2) coachEnd(); openPR(); break;
+      case 'coachEnd': coachEnd(); break;
       case 'closeModal': $('modal').hidden = true; break;
       case 'aiNoticeOk': try { localStorage.setItem('kerf.aiNotice', '1'); } catch {} a.closest('.aiNotice')?.remove(); break;
       case 'createPR': createPR(); break;
