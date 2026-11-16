@@ -102,15 +102,24 @@ export function findApps(repoRoot) {
 // The repo's "packageManager" field picks the version, but only a plain version number is accepted: the field
 // comes from the project, and anything else (a tag, a URL, "npm:other-package") would let it choose what npx
 // downloads and runs. Without a usable pin Tovi uses a fixed major version, never "latest".
-const PINNED = { pnpm: '9', yarn: '1' };
+const PINNED = { pnpm: '9', yarn: '1', bun: '1' };
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 export function packageManager(repoRoot) {
   const pkg = readJson(path.join(repoRoot, 'package.json'));
   const pin = String(pkg?.packageManager || '').split('+')[0].match(/^(pnpm|yarn|npm)@(.+)$/);
   const version = (name) => (pin?.[1] === name && SEMVER.test(pin[2]) ? pin[2] : PINNED[name]);
   if (fs.existsSync(path.join(repoRoot, 'pnpm-lock.yaml')) || pin?.[1] === 'pnpm') return { name: 'pnpm', cmd: 'npx', args: ['-y', `pnpm@${version('pnpm')}`, 'install'] };
+  if (fs.existsSync(path.join(repoRoot, 'bun.lockb')) || fs.existsSync(path.join(repoRoot, 'bun.lock'))) return { name: 'bun', cmd: 'npx', args: ['-y', 'bun@1', 'install'] };
   if (fs.existsSync(path.join(repoRoot, 'yarn.lock')) || pin?.[1] === 'yarn') return { name: 'yarn', cmd: 'npx', args: ['-y', `yarn@${version('yarn')}`, 'install'] };
   return { name: 'npm', cmd: 'npm', args: [fs.existsSync(path.join(repoRoot, 'package-lock.json')) ? 'ci' : 'install'] };
+}
+
+const LOCKS = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lockb', 'bun.lock'];
+export function lockfileNewer(repoRoot) {
+  const mtime = (f) => { try { return fs.statSync(path.join(repoRoot, f)).mtimeMs; } catch { return 0; } };
+  // Package managers write their own marker inside node_modules at the end of an install.
+  const installed = Math.max(mtime('node_modules/.package-lock.json'), mtime('node_modules/.modules.yaml'), mtime('node_modules/.yarn-integrity'), mtime('node_modules'));
+  return Math.max(...LOCKS.map(mtime)) > installed + 1000;
 }
 
 // Opened projects, keyed by id. Each keeps its own dev server.
@@ -189,6 +198,10 @@ export async function openProject(source, onUpdate = () => {}, opts = {}) {
     const pm = packageManager(repoRoot);
     if (!fs.existsSync(path.join(repoRoot, 'node_modules'))) {
       step(`Installing with ${pm.name} (first time only, this can take a minute)`);
+      await run(pm.cmd, pm.args, repoRoot, log);
+    } else if (lockfileNewer(repoRoot)) {
+      // The project's package list changed since the last install (a pull, a new dependency): bring it up to date.
+      step(`Updating packages with ${pm.name} (the project’s package list changed)`);
       await run(pm.cmd, pm.args, repoRoot, log);
     }
 

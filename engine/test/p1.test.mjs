@@ -231,3 +231,16 @@ test('usage: cost per request at list prices, monthly totals, unknown models cou
     assert.equal(fs.statSync(path.join(process.env.HOME, 'Kerf', 'usage.jsonl')).mode & 0o777, 0o600);
   } finally { process.env.HOME = home; }
 });
+
+import { packageManager, lockfileNewer } from '../src/project.mjs';
+test('installs: Bun projects use Bun; a package list changed after the last install is noticed', () => {
+  const root = write(tmp('bun'), { 'package.json': '{}', 'bun.lock': '' });
+  assert.deepEqual(packageManager(root).args, ['-y', 'bun@1', 'install']);
+  const r2 = write(tmp('stale'), { 'package.json': '{}', 'node_modules/.package-lock.json': '{}', 'package-lock.json': '{}' });
+  const old = Date.now() / 1000 - 3600;
+  fs.utimesSync(path.join(r2, 'node_modules/.package-lock.json'), old, old);
+  fs.utimesSync(path.join(r2, 'node_modules'), old, old);
+  assert.equal(lockfileNewer(r2), true);
+  fs.utimesSync(path.join(r2, 'package-lock.json'), old - 60, old - 60);
+  assert.equal(lockfileNewer(r2), false);
+});
