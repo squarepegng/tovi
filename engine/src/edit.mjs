@@ -10,6 +10,8 @@ import { propsInfo, applyProps, isIconEl } from './props.mjs';
 import { structureEdit } from './structure.mjs';
 import { summaryLabels } from './labels.mjs';
 import { classSources, activeLit, sourceLabel, describeSources } from './sources.mjs';
+import { insideApp, PROTECTED } from './paths.mjs';
+export { insideApp, PROTECTED };
 
 export class KerfError extends Error {}
 
@@ -20,8 +22,7 @@ export function parseLoc(loc, webRoot) {
   const m = String(loc).match(/^(.+):(\d+):(\d+)$/);
   if (!m) throw new KerfError(`Bad location: ${loc}`);
   const file = path.resolve(webRoot, m[1]);
-  const inside = file.startsWith(path.resolve(webRoot) + path.sep) && !/[\\/](node_modules|\.next|\.git|dist|build|out)[\\/]/.test(file.slice(path.resolve(webRoot).length));
-  if (!inside || !/\.[jt]sx$/.test(file)) throw new KerfError('Tovi only edits your app’s own .jsx and .tsx files.');
+  if (!insideApp(file, webRoot) || !/\.[jt]sx$/.test(file)) throw new KerfError('Tovi only edits your app’s own .jsx and .tsx files.');
   return { rel: m[1], file, line: +m[2], col: +m[3] };
 }
 
@@ -511,7 +512,8 @@ export function createEditor(webRoot, getTheme, library) {
     // A small code change Claude wrote, for styles no tool can reach. Exactly one match, and it must still parse.
     code(relFile, find, replace, change = {}) {
       const file = path.resolve(webRoot, String(relFile || ''));
-      if (!file.startsWith(path.resolve(webRoot) + path.sep) || /[\\/](node_modules|\.next|\.git|dist|build)[\\/]/.test(file) || !/\.(m?[jt]sx?|css)$/.test(file) || !fs.existsSync(file)) throw new KerfError('Tovi only changes your app’s own code and CSS files.');
+      if (!fs.existsSync(file) || !insideApp(file, webRoot) || !/\.(m?[jt]sx?|css)$/.test(file)) throw new KerfError('Tovi only changes your app’s own code and CSS files.');
+      if (PROTECTED.test(file)) throw new KerfError(`Tovi doesn’t change ${path.basename(file)} with a code edit: it’s a setup file that runs on your computer. Ask a developer to change it.`);
       const before = fs.readFileSync(file, 'utf8');
       const n = find ? before.split(find).length - 1 : 0;
       if (n !== 1) throw new KerfError(n ? 'That code appears more than once, so Tovi won’t guess which to change.' : 'The code to change wasn’t found. The file may have changed; try again.');
@@ -530,11 +532,12 @@ export function createEditor(webRoot, getTheme, library) {
       let count = 0;
       do {
         const h = history.pop();
-        const stale = [h, ...(h.more || [])].find((f) => fs.readFileSync(f.file, 'utf8') !== f.after);
+        const gone = [h, ...(h.more || [])].find((f) => !fs.existsSync(f.file));
+        const stale = gone || [h, ...(h.more || [])].find((f) => fs.readFileSync(f.file, 'utf8') !== f.after);
         if (stale) {
           history.push(h);
           if (count) break;
-          throw new KerfError(`${path.relative(webRoot, stale.file)} changed outside Tovi since this edit, so Tovi won’t overwrite it.`);
+          throw new KerfError(gone ? `${path.relative(webRoot, gone.file)} was moved or deleted outside Tovi, so this change can’t be undone here.` : `${path.relative(webRoot, stale.file)} changed outside Tovi since this edit, so Tovi won’t overwrite it.`);
         }
         fs.writeFileSync(h.file, h.before);
         for (const m of h.more || []) fs.writeFileSync(m.file, m.before);

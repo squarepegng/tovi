@@ -19,7 +19,7 @@ export function parseGitHub(input) {
 
 function run(cmd, args, cwd, log) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { cwd, env: { ...process.env, CI: '1' } });
+    const p = spawn(cmd, args, { cwd, env: { ...process.env, CI: '1', GIT_TERMINAL_PROMPT: '0' } }); // never wait on a hidden password prompt
     const out = (d) => log(String(d));
     p.stdout.on('data', out);
     p.stderr.on('data', out);
@@ -84,11 +84,17 @@ export function findApps(repoRoot) {
 }
 
 // Which package manager the repo uses, and how to run it without installing anything globally.
+// The repo's "packageManager" field picks the version, but only a plain version number is accepted: the field
+// comes from the project, and anything else (a tag, a URL, "npm:other-package") would let it choose what npx
+// downloads and runs. Without a usable pin Tovi uses a fixed major version, never "latest".
+const PINNED = { pnpm: '9', yarn: '1' };
+const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 export function packageManager(repoRoot) {
   const pkg = readJson(path.join(repoRoot, 'package.json'));
-  const pinned = pkg?.packageManager?.match(/^(pnpm|yarn|npm)@(.+)$/);
-  if (fs.existsSync(path.join(repoRoot, 'pnpm-lock.yaml')) || pinned?.[1] === 'pnpm') return { name: 'pnpm', cmd: 'npx', args: ['-y', `pnpm@${pinned?.[1] === 'pnpm' ? pinned[2] : 'latest'}`, 'install'] };
-  if (fs.existsSync(path.join(repoRoot, 'yarn.lock'))) return { name: 'yarn', cmd: 'npx', args: ['-y', 'yarn', 'install'] };
+  const pin = String(pkg?.packageManager || '').split('+')[0].match(/^(pnpm|yarn|npm)@(.+)$/);
+  const version = (name) => (pin?.[1] === name && SEMVER.test(pin[2]) ? pin[2] : PINNED[name]);
+  if (fs.existsSync(path.join(repoRoot, 'pnpm-lock.yaml')) || pin?.[1] === 'pnpm') return { name: 'pnpm', cmd: 'npx', args: ['-y', `pnpm@${version('pnpm')}`, 'install'] };
+  if (fs.existsSync(path.join(repoRoot, 'yarn.lock')) || pin?.[1] === 'yarn') return { name: 'yarn', cmd: 'npx', args: ['-y', `yarn@${version('yarn')}`, 'install'] };
   return { name: 'npm', cmd: 'npm', args: [fs.existsSync(path.join(repoRoot, 'package-lock.json')) ? 'ci' : 'install'] };
 }
 

@@ -2,6 +2,7 @@
 // style tables (STATUS_STYLES[status]), constants, if/else branches, class objects,
 // and CSS classes built with @apply. Tovi edits the style where it lives, the way a developer would.
 import fs from 'node:fs';
+import { insideApp } from './paths.mjs';
 import path from 'node:path';
 import { parseCode } from './ast.mjs';
 
@@ -32,7 +33,7 @@ function parsed(file) {
 }
 
 const srcRoot = (webRoot) => (fs.existsSync(path.join(webRoot, 'src')) ? path.join(webRoot, 'src') : webRoot);
-const inside = (f, webRoot) => f.startsWith(path.resolve(webRoot) + path.sep) && !/[\\/](node_modules|\.next|dist|build|out)[\\/]/.test(f.slice(path.resolve(webRoot).length));
+const inside = (f, webRoot) => insideApp(f, webRoot);
 
 function resolveImport(fromFile, spec, webRoot) {
   let base;
