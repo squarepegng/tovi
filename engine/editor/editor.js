@@ -960,7 +960,7 @@
           ${row('Panels', 'Put the side panels back to their usual widths.', '<button class="outline sm" data-act="setPanels">Reset</button>')}
         </div>
         <div class="setSec"><h3>AI</h3>
-          <div class="setRow"><span class="setTx"><b>Provider</b><span class="note">In use: ${esc(aiCfg.defaults?.[aiCfg.provider]?.label || '')} · ${esc(aiCfg.model || '')}</span></span><select id="setProvSel" class="setSel" aria-label="Provider">${Object.keys(aiCfg.defaults || {}).map((k) => `<option value="${k}"${k === pv ? ' selected' : ''}>${esc(aiCfg.defaults[k].label)}</option>`).join('')}</select></div>
+          <div class="setRow"><span class="setTx"><b>Provider</b><span class="note">In use: ${esc(aiCfg.defaults?.[aiCfg.provider]?.label || '')} · ${esc(aiCfg.model || '')}</span></span><select id="setProvSel" class="setSel" aria-label="Provider">${Object.keys(aiCfg.defaults || {}).map((k) => `<option value="${k}"${k === pv ? ' selected' : ''}>${esc(aiCfg.defaults[k].label)}${k === 'anthropic' ? '' : ' (not tested yet)'}</option>`).join('')}</select></div>
           ${[pv].map((k) => `<form class="setRow" data-form="aikey" data-p="${k}" autocomplete="off"><span class="setTx"><b>${aiCfg.defaults?.[k]?.label || k} key</b><span class="note">${aiCfg[k] ? 'Saved. Paste a new one to replace it.' : 'Not set yet.'}</span></span><span class="setName"><input type="password" placeholder="Paste key" aria-label="${k} key" autocomplete="new-password" spellcheck="false"><button class="outline sm">Save</button></span></form>`).join('')}
           <div class="setRow"><span class="setTx"><b>Model</b><span class="note" id="setModelNote">Loading models…</span></span><select id="setModelSel" class="setSel" aria-label="Model" disabled></select></div>
           <form class="setRow" data-form="aimodel" id="setModelForm" autocomplete="off" hidden><span class="setTx"><b>Model name</b><span class="note">Copy it from your provider’s docs.</span></span><span class="setName"><input id="setModel" maxlength="80" spellcheck="false" aria-label="Model name"><button class="outline sm">Use</button></span></form>
@@ -2275,6 +2275,7 @@
       case 'restore': restore(+v); break;
       case 'pr': openPR(); break;
       case 'closeModal': $('modal').hidden = true; break;
+      case 'aiNoticeOk': try { localStorage.setItem('kerf.aiNotice', '1'); } catch {} a.closest('.aiNotice')?.remove(); break;
       case 'createPR': createPR(); break;
     }
   });
@@ -2494,6 +2495,7 @@
         ${!p.repo ? `<span class="note warn">This project isn’t connected to a GitHub repository, so Tovi can’t open a pull request for it.</span>` : plan?.error ? `<span class="note warn">${esc(plan.error)}</span>` : retry ? `<span class="note warn">Your last hand off didn’t reach GitHub. Send it again to finish.</span>` : ''}
         <label><span class="secT">Title</span><input class="fld" id="prTitle" value="${esc(retry ? 'Design updates from Tovi' : title)}"${plan?.reuse ? ' disabled title="The pull request keeps its title"' : ''}></label>
         <label><span class="secT">Note for your developers <span class="note" style="font-weight:400">(optional)</span></span><textarea class="fld" id="prBody" rows="3" placeholder="Anything they should know, e.g. why you made these changes"></textarea></label>
+        <label class="prPics"><input type="checkbox" id="prPics" checked><span>Add before and after pictures <span class="note">Anyone who can see the repository can see them, including anything shown on screen.</span></span></label>
         ${ok ? `<div style="display:flex;align-items:center;gap:8px;color:var(--ink2);flex-wrap:wrap"><span class="chip mono" style="color:var(--ink)">${esc(plan?.branch && plan.reuse ? plan.branch : 'kerf/…')}</span>→<span class="chip mono" style="color:var(--ink)">${esc(plan?.base || (plan?.reuse ? 'its pull request' : p.branch || 'main'))}</span><span class="note">${esc(p.repo)}</span></div>` : ''}
         <div class="files"><div class="fh"><span>What changed · ${all.length}</span><span class="note" title="${esc(files.join('\n'))}">${files.length} code file${files.length === 1 ? '' : 's'}</span></div><div class="frs">${all.map((c) => `<div class="fr"><span class="dot" style="margin:0"></span><span>${c.source === 'ai' ? '<span class="src">AI</span> ' : ''}${c.name ? `<b>${esc(c.name)}</b> · ` : ''}${esc(c.label)}</span></div>`).join('') || `<span class="note" style="padding:8px 10px">${retry ? 'Already committed, waiting to be pushed.' : 'Nothing new since your last hand off.'}</span>`}</div></div>
       </div>
@@ -2506,7 +2508,7 @@
     try {
       const all = S.prAll || [], note = $('prBody').value.trim();
       const body = `${note ? note + '\n\n' : ''}### What changed\n${all.map((c) => `- ${c.source === 'ai' ? '(AI) ' : ''}${c.name ? `**${c.name}**: ` : ''}${c.label}`).join('\n') || '- (see commits)'}\n\n<details><summary>Code changes</summary>\n\n${all.map((c) => `- \`${c.file}\`: ${c.code || c.label}`).join('\n')}\n</details>\n\nMade with Tovi.`;
-      const r = await api('/pr', { title: $('prTitle').value, body });
+      const r = await api('/pr', { title: $('prTitle').value, body, pictures: $('prPics')?.checked !== false });
       cue('sent');
       $('modal').innerHTML = `<section class="dialog" role="dialog" aria-modal="true"><div class="db" style="padding:20px;gap:10px">
         <span style="display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:var(--raised)">${ico('check', 16)}</span>
@@ -3318,6 +3320,9 @@
   });
   document.addEventListener('pointerup', () => { if (cardDrag) { cardDrag = null; document.body.classList.remove('dragging'); } });
   document.addEventListener('dblclick', (e) => { if (e.target.closest?.('[data-drag]') && !e.target.closest('button')) { S.cardMin = !S.cardMin; renderAI(); } });
+  // Before the first AI request: what leaves this Mac and where it goes, once, in one quiet line.
+  const aiNoticeSeen = () => { try { return localStorage.getItem('kerf.aiNotice') === '1'; } catch { return true; } };
+  const aiNoticeHTML = () => (aiNoticeSeen() ? '' : `<div class="aiNotice" role="note"><span>Asking Tovi sends your request, the selected code, your colours and fonts, and a screenshot to your AI provider.</span><button data-act="aiNoticeOk">Got it</button></div>`);
   const replyForm = (where) => composer('replyIn', { form: 'reply', where, placeholder: 'Reply to Tovi…' });
   function renderAsk() {
     const a = $('ask');
@@ -3338,7 +3343,7 @@
     const ctx = S.sel ? esc(ctxName(S.sel.el)) : 'Whole screen';
     const msgs = S.chat.map((m, i) => (m.role === 'user' ? `<div class="uMsg"><span class="uCtx">${esc(m.ctx)}</span>${m.atts?.length ? `<div class="uAtt">${m.atts.map((a) => `<img src="${a.thumb}" alt="${esc(a.name)}" title="${esc(a.name)}">`).join('')}</div>` : ''}<div class="bub">${esc(m.shown || m.text)}</div></div>` : `<div class="kMsg">${m.second ? `<div class="kSecond">${avatar(AGENTS[0])}${m.checkLabel || 'Second look'}</div>` : ''}${kerfHTML(m, i)}${m.progress && !(m.busy && m.steps) ? `<div class="diagProg"><span>${esc(m.progress)}</span>${m.noStop ? '' : '<button class="ghostBtn" data-act="diagStop">Stop</button>'}</div>` : ''}${!m.busy && m.pages?.length > 1 ? `<div class="diagPages">${m.pages.map((x) => `<button data-act="goPage" data-v="${esc(x.path)}"${x.path === S.path ? ' class="on"' : ''}><span>${esc(x.name)}</span><b>${x.error ? 'Couldn’t review' : x.n ? `${x.n} note${x.n === 1 ? '' : 's'}` : 'Looks good'}</b></button>`).join('')}</div>` : ''}</div>`)).join('');
     return `<div class="chatScroll" id="chatScroll">${msgs || `<div class="chatEmpty"><img class="ceAvatar" src="${TOVI_PIC}" alt=""><b>What should change?</b><span>Select something, or ask about the whole screen. Tovi proposes the edit first, and you approve it.</span><div class="ceHints">${['Make this feel more premium', 'Improve the contrast', 'Tighten the spacing'].map((t) => `<button data-act2="chatHint" data-v="${t}">${t}</button>`).join('')}</div></div>`}</div>
-      <div class="comp">${tasksShown() && !(S.card?.busy && S.card.steps) ? tasksHTML(S.card?.busy && S.card.where === 'notes') : ''}${composer('chatIn', { form: 'chat', ctx, placeholder: 'Describe a change, or follow up…' })}</div>`;
+      <div class="comp">${aiNoticeHTML()}${tasksShown() && !(S.card?.busy && S.card.steps) ? tasksHTML(S.card?.busy && S.card.where === 'notes') : ''}${composer('chatIn', { form: 'chat', ctx, placeholder: 'Describe a change, or follow up…' })}</div>`;
   }
   function sendChat() {
     take('chatIn', (v, atts) => runAI(v, useSel() ? selectionTargets() : visibleTargets(), 'chat', null, false, atts));

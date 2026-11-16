@@ -199,6 +199,8 @@ export async function createKerf(webRoot) {
         if (route === '/unpeek') return send2(200, session.unpeek());
         if (route === '/pr') return send2(200, await session.pullRequest({ ...body, origin: `http://${req.headers.host}` }));
         if (route === '/inspect') return send(200, editor.describe(body.loc, body.dom));
+        // Edit values are numbers, words or lists, never objects: anything else would end up as nonsense classes.
+        if ((route === '/edit' || route === '/ai/apply') && [body, ...(body.edits || [])].some((e) => (e?.ops || []).some((o) => !o || typeof o.prop !== 'string' || (o.value && typeof o.value === 'object' && !Array.isArray(o.value))))) return send(400, { error: 'That change has a value Tovi can’t use.' });
         if (route === '/edit') return send2(200, editor.edit(body.loc, { ops: body.ops, text: body.text, props: body.props, propText: body.propText, cva: body.cva, bp: body.bp, dom: body.dom, scope: body.scope, target: body.target, name: body.name }));
         if (route === '/undo') return send2(200, editor.undo());
         if (route === '/token') return send2(200, await setToken(body));

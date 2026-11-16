@@ -340,7 +340,7 @@ export function createSession(webRoot, editor) {
       return r;
     } finally { busy = null; }
   }
-  async function handOff({ title, body, dryRun, origin }) {
+  async function handOff({ title, body, dryRun, origin, pictures = true }) {
     if (peek) throw new KerfError('Close the before view first.');
     snapshot();
     const info = repoInfo();
@@ -371,7 +371,7 @@ export function createSession(webRoot, editor) {
     }
     buildCheck(info);
     const fresh = editor.history.slice(handoff.sent || 0);
-    const shots = info.files.length ? await takePictures(origin, fresh) : [];
+    const shots = info.files.length && pictures !== false ? await takePictures(origin, fresh) : [];
     const id = [];
     try { git(['config', 'user.email'], info.root); } catch {
       // No git identity in this copy: use the GitHub account's noreply address if gh knows it.

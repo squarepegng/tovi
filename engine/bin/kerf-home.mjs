@@ -34,6 +34,28 @@ const thumbAt = (root) => { try { return Math.round(fs.statSync(path.join(root, 
 const CARDS = path.join(path.dirname(RECENT_FILE), 'cards.json');
 const readCards = () => { try { const c = JSON.parse(fs.readFileSync(CARDS, 'utf8')); return { names: c.names || {}, hidden: c.hidden || {} }; } catch { return { names: {}, hidden: {} }; } };
 const saveCards = (c) => { fs.mkdirSync(path.dirname(CARDS), { recursive: true }); fs.writeFileSync(CARDS, JSON.stringify(c, null, 2)); };
+// Tovi's history folders inside a project (one per app in a monorepo), and how many edits in each aren't in a PR.
+function kerfDirs(root, depth = 0, out = []) {
+  let list = [];
+  try { list = fs.readdirSync(root, { withFileTypes: true }); } catch { return out; }
+  for (const e of list) {
+    if (!e.isDirectory() || e.name === 'node_modules' || (e.name.startsWith('.') && e.name !== '.kerf')) continue;
+    if (e.name === '.kerf') out.push(path.join(root, e.name));
+    else if (depth < 4) kerfDirs(path.join(root, e.name), depth + 1, out);
+  }
+  return out;
+}
+function unsentIn(dir) {
+  try { const d = JSON.parse(fs.readFileSync(path.join(dir, 'session.json'), 'utf8')); return Math.max(0, (d.history || []).length - (d.handoff?.sent || 0)); } catch { return 0; }
+}
+// Move to the Bin (~/.Trash), keeping the name unless one is already there.
+function toBin(p, name = path.basename(p)) {
+  const bin = path.join(process.env.HOME || '', '.Trash');
+  fs.mkdirSync(bin, { recursive: true });
+  let dest = path.join(bin, name);
+  if (fs.existsSync(dest)) dest = path.join(bin, `${name} ${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}`);
+  fs.renameSync(p, dest);
+}
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 function recent() {
   const seen = new Set(), out = [];
@@ -144,6 +166,22 @@ async function route(req, res) {
     if (act === 'rename') { const n = String(name || '').trim().slice(0, 80); if (n) cards.names[id] = n; else delete cards.names[id]; saveCards(cards); }
     else if (act === 'remove') { cards.hidden[id] = Date.now(); saveCards(cards); }
     else if (act === 'reveal') execFile('open', ['-R', id], () => {});
+    // Delete Tovi's copy of a GitHub project, or forget Tovi's history and chat for any project. Both move things
+    // to the Bin (recoverable), never delete outright, and refuse while edits haven't been handed off.
+    else if (act === 'trash' || act === 'forget') {
+      if (act === 'trash' && !path.resolve(id).startsWith(PROJECTS_DIR + path.sep)) return send(res, 400, { error: 'Only Tovi’s own copies of GitHub projects can be deleted here. Your own folders stay yours.' });
+      const sessions = kerfDirs(id);
+      const unsent = sessions.reduce((n, d) => n + unsentIn(d), 0);
+      if (unsent) return send(res, 409, { error: `This project has ${unsent} change${unsent === 1 ? '' : 's'} that haven’t been handed off yet. Hand ${unsent === 1 ? 'it' : 'them'} off first, or open the project and restore the start.` });
+      const running = [...projects.entries()].find(([, p]) => p.repoRoot === id);
+      if (running) { running[1].proc?.kill(); projects.delete(running[0]); }
+      try {
+        if (act === 'trash') toBin(id);
+        else for (const d of sessions) toBin(d, `${path.basename(id)}-tovi-history`);
+      } catch (e) { return send(res, 500, { error: `Tovi couldn’t move it to the Bin (${e.code || e.message}).` }); }
+      logEvent('start-page', act === 'trash' ? 'Deleted Tovi’s copy of a project' : 'Forgot Tovi’s history for a project');
+      if (act === 'trash') { cards.hidden[id] = Date.now(); saveCards(cards); }
+    }
     else return send(res, 400, { error: 'Unknown action.' });
     return send(res, 200, { ok: true });
   }
@@ -459,6 +497,13 @@ input:focus,select:focus{border-color:rgba(43,102,217,.75);box-shadow:0 0 0 3px 
 textarea.rep{width:100%;min-height:76px;padding:10px 12px;border:0;border-radius:8px;background:rgba(var(--hi),.055);color:var(--ink);font:inherit;resize:vertical;outline:none}
 textarea.rep:focus{box-shadow:0 0 0 2px rgba(43,102,217,.75)}
 pre.rep{max-height:220px}
+.mconf{display:flex;flex-direction:column;gap:6px;width:280px;padding:8px 10px}
+.mconf b{font-weight:500}
+.mconf .err:empty{display:none}
+.macts{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
+.macts button{height:28px;padding:0 10px;border-radius:7px;font-size:12px}
+.dangerB{background:var(--danger);color:#fff}
+.mmenu a.danger{color:var(--danger)}.mmenu a.danger svg{color:var(--danger)}
 </style></head>
 <body><div class="app">
 <nav aria-label="Tovi">
@@ -515,7 +560,7 @@ pre.rep{max-height:220px}
       <div><h2>Model</h2>
         <div class="rows">
           <div class="srow"><div class="tx"><b>Provider</b><span class="hint" id="aiNow">Checking…</span></div>
-            <div class="ctl"><select id="aiProv" aria-label="Provider"><option value="anthropic">Claude</option><option value="openai">OpenAI</option><option value="gemini">Gemini</option></select></div></div>
+            <div class="ctl"><select id="aiProv" aria-label="Provider"><option value="anthropic">Claude</option><option value="openai">OpenAI (not tested yet)</option><option value="gemini">Gemini (not tested yet)</option></select></div></div>
           <div class="srow" data-key="anthropic"><div class="tx"><b>Anthropic key</b><span class="hint" id="keystat">Checking…</span></div>
             <div class="ctl"><form id="kf"><input id="kin" type="password" placeholder="sk-ant-..." autocomplete="off" spellcheck="false" aria-label="Anthropic API key"><button class="sm" id="ksave">Save</button></form><span class="err" id="kerr"></span></div></div>
           ${[['openai', 'OpenAI key', 'Paste key', 'https://platform.openai.com/api-keys', 'platform.openai.com'], ['gemini', 'Gemini key', 'Paste key', 'https://aistudio.google.com/apikey', 'aistudio.google.com']].map(([p, n, ph, url, host]) => `<div class="srow" data-key="${p}" hidden><div class="tx"><b>${n}</b><span class="hint" id="st-${p}" data-url="${url}" data-host="${host}">Checking…</span></div>
@@ -740,6 +785,7 @@ try{const v=localStorage.getItem('kerf.diagOn');if(v!=null)$('diagOn').checked=v
 $('diagOn').addEventListener('change',e=>{try{localStorage.setItem('kerf.diagOn',e.target.checked?'1':'0')}catch{}});
 // Card menu (⋯): open, rename, show in Finder, GitHub, remove from the list. Removing never deletes files.
 const ICO={open:'<path d="M7 17 17 7M8 7h9v9"/>',ren:'<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>',finder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',gh:'<path d="M15 22v-4a4.8 4.8 0 0 0-1-3.5c3 0 6-2 6-5.5.1-1.3-.3-2.5-1-3.5.3-1.1.3-2.3 0-3.5 0 0-1 0-3 1.5a10.4 10.4 0 0 0-6 0C8 2 7 2 7 2c-.3 1.2-.3 2.4 0 3.5-.7 1-1.1 2.2-1 3.5 0 3.5 3 5.5 6 5.5-.4.5-.7 1.1-.8 1.7-.2.6-.2 1.2-.2 1.8v4"/><path d="M9 18c-4.5 2-5-2-7-2"/>',rm:'<path d="M18 6 6 18M6 6l12 12"/>'};
+ICO.trash='<path d="M3 6h18M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>';ICO.clock='<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>';
 const svg=k=>'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICO[k]+'</svg>';
 const cardAct=(id,act,extra)=>fetch('/api/card',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,act,...extra})});
 function cardMenu(c,btn){
@@ -747,13 +793,19 @@ function cardMenu(c,btn){
   if(!m.hidden&&m.dataset.id===p.id){m.hidden=true;return}
   const gh=/^[A-Za-z0-9_.-]+[/][A-Za-z0-9_.-]+$/.test(p.source);
   m.dataset.id=p.id;
-  m.innerHTML='<a href="#" data-c="open" role="menuitem">'+svg('open')+'Open</a><a href="#" data-c="rename" role="menuitem">'+svg('ren')+'Rename…</a><a href="#" data-c="reveal" role="menuitem">'+svg('finder')+'Show in Finder</a>'+(gh?'<a href="https://github.com/'+esc(p.source)+'" target="_blank" rel="noopener" role="menuitem">'+svg('gh')+'Open on GitHub</a>':'')+'<hr><a href="#" data-c="remove" role="menuitem">'+svg('rm')+'Remove from list</a>';
+  m.innerHTML='<a href="#" data-c="open" role="menuitem">'+svg('open')+'Open</a><a href="#" data-c="rename" role="menuitem">'+svg('ren')+'Rename…</a><a href="#" data-c="reveal" role="menuitem">'+svg('finder')+'Show in Finder</a>'+(gh?'<a href="https://github.com/'+esc(p.source)+'" target="_blank" rel="noopener" role="menuitem">'+svg('gh')+'Open on GitHub</a>':'')+'<hr><a href="#" data-c="remove" role="menuitem">'+svg('rm')+'Remove from list</a><a href="#" data-c="forget" role="menuitem">'+svg('clock')+'Forget Tovi’s history…</a>'+(gh?'<a href="#" data-c="trash" role="menuitem" class="danger">'+svg('trash')+'Delete Tovi’s copy…</a>':'');
   m.hidden=false;const r=btn.getBoundingClientRect(),w=m.offsetWidth,h=m.offsetHeight;
   m.style.left=Math.max(8,Math.min(innerWidth-w-8,r.right-w))+'px';m.style.top=(r.bottom+h+8>innerHeight?r.top-h-4:r.bottom+4)+'px';
 }
 $('cardMenu').addEventListener('click',async e=>{const a=e.target.closest('[data-c]');if(!a)return;e.preventDefault();const m=$('cardMenu'),id=m.dataset.id,c=document.querySelector('.proj[data-id="'+CSS.escape(id)+'"]'),p=LIST.find(x=>x.id===id);
   if(a.dataset.c==='rename'){m.innerHTML='<form class="mren"><input value="'+esc(nm(p))+'" aria-label="Project name" spellcheck="false"><span class="hint">Enter to save · only changes the name here</span></form>';const i=m.querySelector('input');i.focus();i.select();
     m.querySelector('form').addEventListener('submit',async ev=>{ev.preventDefault();await cardAct(id,'rename',{name:i.value});m.hidden=true;loadRecent()});return}
+  if(a.dataset.c==='trash'||a.dataset.c==='forget'){
+    const del=a.dataset.c==='trash';
+    m.innerHTML='<div class="mconf"><b>'+(del?'Delete Tovi’s copy of '+esc(nm(p))+'?':'Forget Tovi’s history for '+esc(nm(p))+'?')+'</b><span class="hint">'+(del?'The copy moves to the Bin. Your repository on GitHub isn’t touched.':'Undo, versions and chat move to the Bin. Your files keep every change.')+'</span><span class="err" id="mErr"></span><div class="macts"><button class="ghost sm" data-mc="no">Cancel</button><button class="sm dangerB" data-mc="yes">'+(del?'Delete':'Forget')+'</button></div></div>';
+    m.querySelector('[data-mc="no"]').onclick=()=>{m.hidden=true};
+    m.querySelector('[data-mc="yes"]').onclick=async()=>{const r=await cardAct(id,a.dataset.c);if(!r.ok){$('mErr').textContent=(await r.json()).error;return}m.hidden=true;loadRecent()};
+    return}
   m.hidden=true;
   if(a.dataset.c==='open'){c?.click();return}
   await cardAct(id,a.dataset.c);if(a.dataset.c==='remove')loadRecent()});
