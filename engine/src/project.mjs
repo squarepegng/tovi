@@ -5,6 +5,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { githubLogin, isMine } from './setup.mjs';
+import { redact } from './log.mjs';
+
+const redactLog = (s) => redact(s);
+
+// Plain words for the usual reasons a download from GitHub fails.
+function cloneProblem(log, name) {
+  if (/not found|Could not resolve to a Repository|404/i.test(log)) return `Tovi couldn’t find ${name} on GitHub. Check the link. If it’s private, sign in to GitHub with an account that can see it.`;
+  if (/could not read Username|Authentication failed|terminal prompts disabled|403/i.test(log)) return `GitHub didn’t let Tovi download ${name}. Sign in to GitHub with an account that can see it.`;
+  if (/Could not resolve host|unable to access|timed out|Network/i.test(log)) return 'Tovi couldn’t reach GitHub. Check your internet connection and try again.';
+  if (/No space left/i.test(log)) return 'Your Mac ran out of disk space while downloading. Free up some space and try again.';
+  return null;
+}
 
 export const PROJECTS_DIR = path.join(os.homedir(), 'Kerf', 'projects');
 const RUNNER = path.join(path.dirname(fileURLToPath(import.meta.url)), '../bin/kerf.mjs');
@@ -101,9 +114,12 @@ export function packageManager(repoRoot) {
 // Opened projects, keyed by id. Each keeps its own dev server.
 export const projects = new Map();
 
-export async function openProject(source, onUpdate = () => {}) {
-  const job = { id: null, source, step: 'Starting', log: '', url: null, error: null, apps: [] };
-  const log = (s) => { job.log = (job.log + s).slice(-6000); onUpdate(job); };
+// opts.trust: the person confirmed they trust a repository that isn't theirs (it runs its own setup scripts).
+// opts.app: which app to open in a repository that has several (its folder, as listed in job.apps).
+// A job that needs the person's answer ends with job.ask = { kind: 'trust' | 'app', … } and no url or error.
+export async function openProject(source, onUpdate = () => {}, opts = {}) {
+  const job = { id: null, source, step: 'Starting', log: '', url: null, error: null, apps: [], ask: null };
+  const log = (s) => { job.log = redactLog(job.log + s).slice(-6000); onUpdate(job); };
   const step = (s) => { job.step = s; log(`\n› ${s}\n`); };
   try {
     let repoRoot;
@@ -114,8 +130,32 @@ export async function openProject(source, onUpdate = () => {}) {
       fs.mkdirSync(PROJECTS_DIR, { recursive: true });
       if (fs.existsSync(path.join(repoRoot, '.git'))) step(`Using your copy of ${gh.owner}/${gh.repo}`);
       else {
+        if (fs.existsSync(repoRoot)) throw new Error(`There’s already a folder named ${job.id} in Tovi’s projects folder that isn’t a Git copy. Move it away, then try again.`);
+        // Opening a project installs it, and installing runs the project's own setup scripts. Fine for your
+        // team's repos; for anyone else's, ask first.
+        if (!opts.trust) {
+          step('Checking the repository');
+          if (!isMine(gh.owner, gh.repo)) {
+            job.ask = { kind: 'trust', repo: `${gh.owner}/${gh.repo}` };
+            job.step = 'Waiting for you';
+            onUpdate(job);
+            return job;
+          }
+        }
         step(`Downloading ${gh.owner}/${gh.repo} from GitHub`);
-        await run('git', ['clone', '--depth', '50', `https://github.com/${gh.owner}/${gh.repo}.git`, repoRoot], PROJECTS_DIR, log);
+        // Into a temporary folder first, so a failed download never looks like a finished copy.
+        const partial = `${repoRoot}.partial-${process.pid}-${Date.now()}`;
+        try {
+          // gh brings the GitHub sign-in along (private repos); plain git works for public ones without it.
+          const viaGh = githubLogin() != null;
+          await (viaGh
+            ? run('gh', ['repo', 'clone', `${gh.owner}/${gh.repo}`, partial, '--', '--depth', '50'], PROJECTS_DIR, log)
+            : run('git', ['clone', '--depth', '50', `https://github.com/${gh.owner}/${gh.repo}.git`, partial], PROJECTS_DIR, log));
+          fs.renameSync(partial, repoRoot);
+        } catch (e) {
+          fs.rmSync(partial, { recursive: true, force: true });
+          throw new Error(cloneProblem(job.log, `${gh.owner}/${gh.repo}`) || e.message);
+        }
       }
     } else {
       repoRoot = path.resolve(source.replace(/^~(?=$|\/)/, os.homedir()));
@@ -129,7 +169,15 @@ export async function openProject(source, onUpdate = () => {}) {
     const apps = findApps(repoRoot);
     job.apps = apps.map((a) => ({ rel: a.rel, name: a.name, framework: a.framework, problem: a.problem }));
     if (!apps.length) throw new Error('Tovi didn’t find a React app in this project. It works with React apps built with Vite or Next.js and styled with Tailwind CSS.');
-    const app = apps.find((a) => !a.problem);
+    const openable = apps.filter((a) => !a.problem);
+    // Several apps in one repository: the person picks (each listed with whether Tovi can open it and why not).
+    if (openable.length > 1 && !opts.app) {
+      job.ask = { kind: 'app' };
+      job.step = 'Choose an app';
+      onUpdate(job);
+      return job;
+    }
+    const app = openable.find((a) => a.rel === opts.app) || openable[0];
     if (!app) {
       const a = apps[0];
       throw new Error(apps.length === 1 || a.rel === '.' ? a.problem : `${a.problem} (in ${a.rel})`);

@@ -7,19 +7,9 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import { KerfError } from './edit.mjs';
 
-const ENV = path.join(path.dirname(fileURLToPath(import.meta.url)), '../.env');
 const MODEL = 'claude-opus-5-5';
-// Keys are read on each request, so saving one on the start page takes effect at once.
-export function envKey(name) {
-  try { return fs.readFileSync(ENV, 'utf8').match(new RegExp(`^${name}=(\\S+)`, 'm'))?.[1] || null; } catch { return null; }
-}
-// Save one value in engine/.env (git-ignored, owner-only). Keys are only written here, never echoed back.
-export function saveEnv(name, value) {
-  const lines = (fs.existsSync(ENV) ? fs.readFileSync(ENV, 'utf8') : '').split('\n').filter((l) => l && !l.startsWith(name + '='));
-  lines.push(`${name}=${value}`);
-  fs.writeFileSync(ENV, lines.join('\n') + '\n');
-  fs.chmodSync(ENV, 0o600);
-}
+export { envKey, saveEnv } from './env.mjs';
+import { envKey } from './env.mjs';
 
 /* ---------- photos (Unsplash) ---------- */
 export async function searchPhotos(q, orientation) {

@@ -12,7 +12,7 @@ import { KerfError } from './edit.mjs';
 import { checkProp } from './props.mjs';
 import { checkSnippet } from './structure.mjs';
 
-const ENV = path.join(path.dirname(fileURLToPath(import.meta.url)), '../.env');
+import { envKey as envValue } from './env.mjs';
 
 export const PROPS = ['hide', 'clip', 'case', 'decor', 'cols', 'bg', 'color', 'borderC', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'align', 'radius', 'rTL', 'rTR', 'rBR', 'rBL', 'padX', 'padY', 'gap', 'borderW', 'opacity', 'shadow', 'mT', 'mB', 'fontFamily', 'fit', 'gradient', 'clipText', 'mX', 'mY', 'w', 'h', 'layout', 'alignItems', 'justify', 'wrap'];
 const NUMERIC = new Set(['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'radius', 'rTL', 'rTR', 'rBR', 'rBL', 'padX', 'padY', 'gap', 'borderW', 'opacity']);
@@ -33,14 +33,6 @@ export const MODELS = [
   { provider: 'gemini', id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
   { provider: 'gemini', id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
 ];
-function envValue(name) {
-  try {
-    const m = fs.readFileSync(ENV, 'utf8').match(new RegExp(`^${name}=(\\S+)`, 'm'));
-    return m ? m[1] : null;
-  } catch {
-    return null;
-  }
-}
 // The models a saved key can use, asked from the provider itself (free), so new models appear on their own.
 // Kept for 10 minutes. Without a key, or if the provider can't be reached, the short list above is used.
 const modelCache = new Map();

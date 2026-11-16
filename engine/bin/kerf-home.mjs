@@ -11,19 +11,14 @@ import { readPrefs, savePrefs } from '../src/prefs.mjs';
 import { readPerson, savePerson } from '../src/person.mjs';
 import { execFile } from 'node:child_process';
 import { checkRequest, readJson } from '../src/guard.mjs';
+import { doctor, installGit, startGithubLogin, githubLoginStatus, cancelGithubLogin, myRepos } from '../src/setup.mjs';
+import { logError, logEvent, buildReport, saveReport } from '../src/log.mjs';
 import { MODELS, PROVIDERS, listModels } from '../src/ai.mjs';
 
-const ENV = path.join(path.dirname(fileURLToPath(import.meta.url)), '../.env');
+import { readEnvFile, saveEnv as setEnv } from '../src/env.mjs';
 
 const PORT = Number(process.env.KERF_PORT || 4100);
 const VERSION = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../package.json'), 'utf8')).version;
-// Each key has its own line in .env; saving one never touches the others.
-function setEnv(name, value) {
-  const lines = (fs.existsSync(ENV) ? fs.readFileSync(ENV, 'utf8') : '').split('\n').filter((l) => l && !l.startsWith(name + '='));
-  lines.push(`${name}=${value}`);
-  fs.writeFileSync(ENV, lines.join('\n') + '\n');
-  fs.chmodSync(ENV, 0o600);
-}
 let job = null;
 // Who's using Tovi: their name (Settings), and their GitHub picture when this Mac is signed in to GitHub.
 let ghLogin = null;
@@ -70,8 +65,8 @@ http.createServer(async (req, res) => {
   const refused = checkRequest(req);
   if (refused) return send(res, 403, { error: refused });
   try { await route(req, res); } catch (e) {
-    if (!res.headersSent) send(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong on Tovi’s start page. Try again.' });
-    if (!e.status) console.error('Tovi start page error:', e.message);
+    const id = e.status ? null : logError('start-page', e, { route: req.url.split('?')[0] });
+    if (!res.headersSent) send(res, e.status || 500, { error: e.status ? e.message : `Something went wrong on Tovi’s start page (${id}). Try again, or report it from Help.`, id });
   }
 }).on('error', (e) => {
   if (e.code !== 'EADDRINUSE') throw e;
@@ -85,7 +80,7 @@ async function route(req, res) {
   if (req.method === 'GET' && req.url === '/') return send(res, 200, PAGE, 'text/html; charset=utf-8');
   if (req.method === 'GET' && req.url === '/api/job') return send(res, 200, job && { ...job, repoRoot: undefined });
   if (req.method === 'GET' && req.url === '/api/key-status') {
-    const env = fs.existsSync(ENV) ? fs.readFileSync(ENV, 'utf8') : '';
+    const env = readEnvFile();
     const provider = PROVIDERS[env.match(/^AI_PROVIDER=(\w+)/m)?.[1]] ? env.match(/^AI_PROVIDER=(\w+)/m)[1] : 'anthropic';
     return send(res, 200, { set: /^ANTHROPIC_API_KEY=sk-ant-\S+/m.test(env), unsplash: /^UNSPLASH_ACCESS_KEY=\S+/m.test(env), openai: /^OPENAI_API_KEY=\S+/m.test(env), gemini: /^GEMINI_API_KEY=\S+/m.test(env), provider, model: env.match(/^AI_MODEL=(\S+)/m)?.[1] || PROVIDERS[provider].model, models: MODELS, labels: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])) });
   }
@@ -163,10 +158,38 @@ async function route(req, res) {
     const body = await readJson(req);
     const { source } = body;
     if (!source || !String(source).trim()) return send(res, 400, { error: 'Paste a GitHub link or a folder path.' });
-    if (job && !job.url && !job.error) return send(res, 409, { error: 'Tovi is already opening a project.' });
+    if (job && !job.url && !job.error && !job.ask) return send(res, 409, { error: 'Tovi is already opening a project.' });
     job = { source, step: 'Starting', log: '' };
-    openProject(String(source).trim(), (j) => (job = j));
+    openProject(String(source).trim(), (j) => (job = j), { trust: body.trust === true, app: typeof body.app === 'string' ? body.app : null }).then((j) => {
+      if (j.error) j.errorId = logError('setup', { name: 'KerfError', message: j.error }, { source: String(source).slice(0, 200), step: j.step, apps: j.apps?.map((a) => a.framework + (a.problem ? ' ✗' : ' ✓')).join(', ') });
+      else if (j.url) logEvent('startup', 'Project opened', { apps: j.apps?.length });
+    });
     return send(res, 202, { ok: true });
+  }
+  if (req.method === 'POST' && req.url === '/api/quit') {
+    send(res, 200, { ok: true });
+    logEvent('start-page', 'Quit from the start page');
+    setTimeout(() => { stopAll(); process.exit(0); }, 200);
+    return;
+  }
+  // Getting this Mac ready: what's installed, Apple's Git installer, GitHub sign-in (code on github.com).
+  if (req.method === 'GET' && req.url === '/api/doctor') return send(res, 200, doctor());
+  if (req.method === 'POST' && req.url === '/api/doctor/install-git') return send(res, 200, installGit());
+  if (req.method === 'GET' && req.url === '/api/github/login') {
+    const st = githubLoginStatus();
+    if (st.state === 'done' && st.login) ghLogin = st.login;
+    return send(res, 200, st);
+  }
+  if (req.method === 'POST' && req.url === '/api/github/login') return send(res, 200, await startGithubLogin());
+  if (req.method === 'POST' && req.url === '/api/github/cancel') return send(res, 200, cancelGithubLogin());
+  if (req.method === 'GET' && req.url === '/api/repos') return send(res, 200, myRepos());
+  // Report a problem: a preview of exactly what would be shared, then (when asked) a saved file and a pre-filled
+  // GitHub issue the person reviews and posts themselves.
+  if (req.method === 'POST' && req.url === '/api/report') {
+    const body = await readJson(req);
+    const report = buildReport({ note: body.note, context: body.context });
+    if (!body.save) return send(res, 200, { report });
+    return send(res, 200, { report, ...saveReport(report) });
   }
   send(res, 404, { error: 'Not found' });
 }
@@ -396,6 +419,44 @@ input:focus,select:focus{border-color:rgba(43,102,217,.75);box-shadow:0 0 0 3px 
 @media (prefers-color-scheme: light){:root[data-theme="system"] #v-settings .ctl input,:root[data-theme="system"] #v-settings .ctl select,:root[data-theme="system"] #v-settings form.inl input{background-color:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.06)}:root[data-theme="system"] #v-settings .sm,:root[data-theme="system"] #v-settings .soft{background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.06)}}
 #v-settings .ctl input:focus,#v-settings .ctl select:focus,#v-settings form.inl input:focus{box-shadow:0 0 0 2px rgba(43,102,217,.75)}
 @media (max-width:640px){#v-settings .srow{flex-direction:column;align-items:stretch}#v-settings .ctl{align-items:stretch}#v-settings .ctl input,#v-settings .ctl select{width:100%}#v-settings .ctl form input{width:auto;flex:1}}
+/* New project: your repositories (Figma-like list rows), GitHub sign-in with a one-time code, setup checks. */
+.repos{display:flex;flex-direction:column;gap:1px;max-height:236px;overflow:auto;margin:-6px -8px 0;padding:2px 0}
+.repo{display:flex;align-items:center;justify-content:flex-start;gap:10px;width:100%;height:34px;padding:0 8px;border-radius:8px;background:transparent;color:var(--ink);font:inherit;text-align:left;flex:0 0 auto}
+.repo:hover,.repo:focus-visible{background:rgba(var(--hi),.06);outline:none}
+.repo svg{flex:0 0 auto;color:var(--ink3)}
+.repo .rn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px}
+.repo .rn i{font-style:normal;color:var(--ink3)}
+.repo .rm{flex:0 0 auto;color:var(--ink3);font-size:12px;font-variant-numeric:tabular-nums}
+.repos>.signin,.repos>.rhint{margin:0 8px}
+.rhint{display:flex;align-items:center;gap:8px;padding:8px;color:var(--ink3);font-size:12.5px}
+.signin{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 14px;border-radius:10px;background:rgba(var(--hi),.035);box-shadow:inset 0 0 0 1px rgba(var(--hi),.07)}
+.signin .tx{display:flex;flex-direction:column;gap:2px;min-width:0}
+.signin .tx b{font-weight:500}
+.signin .acts{display:flex;gap:6px;flex:0 0 auto}
+.signin button{height:30px;padding:0 12px;border-radius:8px;font-size:12.5px}
+.ghcode{font:600 22px/1 'Geist Mono',ui-monospace,monospace;letter-spacing:.08em;color:var(--ink);margin:4px 0 2px;user-select:all}
+.setup{display:flex;flex-direction:column;border-radius:10px;box-shadow:inset 0 0 0 1px rgba(var(--hi),.07);background:rgba(var(--hi),.025)}
+.crow{display:flex;align-items:flex-start;gap:10px;padding:10px 12px}
+.crow+.crow{border-top:1px solid rgba(var(--hi),.06)}
+.crow .dot{flex:0 0 auto;width:7px;height:7px;margin-top:6px;border-radius:50%;background:var(--danger)}
+.crow .dot.ok{background:var(--ok)}.crow .dot.opt{background:var(--ink3)}
+.crow .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.crow .tx b{font-weight:500}
+.crow button{height:28px;padding:0 10px;border-radius:7px;font-size:12px}
+.ask{display:flex;flex-direction:column;gap:10px}
+.ask p{margin:0}
+.ask .acts{display:flex;justify-content:flex-end;gap:8px}
+.ask .acts button{height:32px;border-radius:9px;font-size:13px}
+.apps{display:flex;flex-direction:column;gap:1px;margin:0 -8px}
+.apps .repo{height:auto;min-height:34px;padding:8px}
+.apps .rn{white-space:normal}
+.apps .rn small{display:block;margin-top:2px;color:var(--ink3);font-size:12px;line-height:16px}
+.apps .repo[disabled]{opacity:1;cursor:default}
+.apps .repo[disabled] .rn{color:var(--ink3)}
+.eid{font:500 11.5px 'Geist Mono',ui-monospace,monospace;color:var(--ink3)}
+textarea.rep{width:100%;min-height:76px;padding:10px 12px;border:0;border-radius:8px;background:rgba(var(--hi),.055);color:var(--ink);font:inherit;resize:vertical;outline:none}
+textarea.rep:focus{box-shadow:0 0 0 2px rgba(43,102,217,.75)}
+pre.rep{max-height:220px}
 </style></head>
 <body><div class="app">
 <nav aria-label="Tovi">
@@ -421,15 +482,17 @@ input:focus,select:focus{border-color:rgba(43,102,217,.75);box-shadow:0 0 0 3px 
     <div class="dh"><div><h2 id="dT">New project</h2><p>Open a React app you already have. Tovi runs it on this Mac and puts the editor on top. Your code only changes when you edit.</p></div><button class="x" data-close aria-label="Close"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
     <form id="f">
       <div class="db" id="dForm">
+        <div class="setup" id="setup" hidden></div>
         <div class="seg" role="group" aria-label="Where is it"><button type="button" class="on" data-kind="gh"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.7-2.8 5.7-5.5 6 .5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg>GitHub</button><button type="button" data-kind="dir"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z"/></svg>Folder on this Mac</button></div>
         <label class="fld"><span id="fIco"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.7-2.8 5.7-5.5 6 .5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg></span><input id="src" placeholder="github.com/team/app" autocomplete="off" spellcheck="false" aria-label="GitHub link or folder"></label>
+        <div class="repos" id="repos" hidden aria-label="Your repositories"></div>
         <label class="chk"><input type="checkbox" id="diagOn" checked><span>Review the design when it opens <span class="hint">Tovi looks at each page and leaves notes on what to fix.</span></span></label>
       </div>
       <div class="db" id="job" hidden></div>
       <div class="df"><span class="hint" id="dHint">React with Vite or Next.js 13+, Tailwind CSS v3.</span><button type="button" class="ghost" data-close>Cancel</button><button id="go">Open project</button></div>
     </form>
   </section></div>
-  <div class="mmenu" id="meMenu" role="menu" hidden><div class="mh" id="meWho"></div><a href="#settings" role="menuitem"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>Settings</a><a href="#help" role="menuitem"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>Help</a><hr><a href="https://github.com/squarepegng/tovi" target="_blank" rel="noopener" role="menuitem"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.7-2.8 5.7-5.5 6 .5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg>Tovi on GitHub</a></div>
+  <div class="mmenu" id="meMenu" role="menu" hidden><div class="mh" id="meWho"></div><a href="#settings" role="menuitem"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>Settings</a><a href="#help" role="menuitem"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>Help</a><hr><a href="https://github.com/squarepegng/tovi" target="_blank" rel="noopener" role="menuitem"><svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.7-1.6-2.7-.3-5.5-1.3-5.5-6 0-1.2.5-2.3 1.3-3.1-.2-.4-.6-1.6 0-3.2 0 0 1-.3 3.4 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.6 1.6.2 2.8.1 3.2.8.8 1.3 1.9 1.3 3.1 0 4.7-2.8 5.7-5.5 6 .5.4.9 1.1.9 2.2v3.3c0 .3.1.7.8.6A12 12 0 0 0 12 .3"/></svg>Tovi on GitHub</a><hr><a href="#" role="menuitem" id="quitBtn"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2v10"/><path d="M18.4 6.6a9 9 0 1 1-12.77.04"/></svg>Quit Tovi</a></div>
 
   <div class="mmenu" id="cardMenu" role="menu" hidden></div>
   <section class="view" id="v-settings" aria-labelledby="sT">
@@ -477,6 +540,7 @@ input:focus,select:focus{border-color:rgba(43,102,217,.75);box-shadow:0 0 0 3px 
       </div>
     </div>
     <div class="spane" data-sp="about" role="tabpanel">
+      <div><h2>Setup check</h2><div class="rows" id="checks"><div class="srow"><div class="tx"><span class="hint">Checking…</span></div></div></div></div>
       <div><h2>This Mac</h2>
         <div class="rows">
           <div class="srow"><div class="tx"><b>Projects folder</b><span class="hint" id="adir"></span></div></div>
@@ -493,6 +557,14 @@ input:focus,select:focus{border-color:rgba(43,102,217,.75);box-shadow:0 0 0 3px 
       <div class="step"><i>2</i><b>Use and select</b><span>Interact (P) to use the app; Select (V) to pick anything and edit it in the panel.</span></div>
       <div class="step"><i>3</i><b>Ask or annotate</b><span>Tell Tovi what to change in the chat, or mark the screen (A) and apply your notes.</span></div>
       <div class="step"><i>4</i><b>Hand off</b><span>Send every change to developers as one pull request.</span></div>
+    </div>
+    <div id="report"><div class="secH"><h2>Report a problem</h2></div>
+      <div class="rows"><div class="srow" style="flex-direction:column;align-items:stretch;gap:10px">
+        <div class="tx"><b>What happened?</b><span class="hint">Tovi adds its version, your Mac’s system version and its recent error log. Never your code, files, AI keys, chat or screenshots. You see everything before it’s shared.</span></div>
+        <textarea class="rep" id="repNote" placeholder="e.g. Hand off said the push failed" aria-label="What happened"></textarea>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost sm" id="repPrev" type="button">Preview</button><button class="sm" id="repSave" type="button">Save report and open GitHub</button></div>
+        <div id="repOut" hidden><span class="hint" id="repWhere"></span><pre class="rep" id="repJson"></pre></div>
+      </div></div>
     </div>
     <div><div class="secH"><h2>Shortcuts</h2></div>
       <table class="keys"><tbody>
@@ -521,13 +593,15 @@ function route(){const v=(location.hash||'#projects').slice(1);const ok=['projec
 let polling=null,started=false,LIST=[],F='all',Q='',VIEW='grid',KIND='gh';try{VIEW=localStorage.getItem('kerf.view')==='list'?'list':'grid'}catch{}
 // New project: a dialog. Pick GitHub or a folder, paste, open; the progress shows in the same dialog.
 const GH=document.querySelector('[data-kind="gh"] svg').outerHTML,DIR=document.querySelector('[data-kind="dir"] svg').outerHTML;
-function setKind(k){KIND=k;document.querySelectorAll('[data-kind]').forEach(b=>b.classList.toggle('on',b.dataset.kind===k));$('fIco').innerHTML=k==='gh'?GH:DIR;$('src').placeholder=k==='gh'?'github.com/team/app':'~/code/app';$('dHint').textContent=k==='gh'?'Private repos use your GitHub sign-in on this Mac.':'Paste the path of the app’s folder. Tip: drag the folder into Terminal to copy its path.'}
-function showDlg(on){const d=$('dlg');if(!on&&polling&&!started)return;d.hidden=!on;if(on){$('dForm').hidden=false;$('job').hidden=true;$('go').hidden=false;$('go').disabled=false;$('go').textContent='Open project';setTimeout(()=>$('src').focus(),0)}}
+function setKind(k){KIND=k;document.querySelectorAll('[data-kind]').forEach(b=>b.classList.toggle('on',b.dataset.kind===k));$('fIco').innerHTML=k==='gh'?GH:DIR;$('src').placeholder=k==='gh'?'github.com/team/app':'~/code/app';$('dHint').textContent=k==='gh'?'Pick a repository, or paste any GitHub link.':'Paste the path of the app’s folder. Tip: drag the folder into Terminal to copy its path.';$('src').setAttribute('aria-label',k==='gh'?'Search your repositories or paste a GitHub link':'Folder path');if(typeof renderRepos==='function')renderRepos()}
+function showDlg(on){const d=$('dlg');if(!on&&polling&&!started)return;d.hidden=!on;if(on){$('dForm').hidden=false;$('job').hidden=true;$('go').hidden=false;$('go').disabled=false;$('go').textContent='Open project';setTimeout(()=>$('src').focus(),0);loadDoctor();if(!REPOS)loadRepos();renderRepos()}}
 document.addEventListener('click',e=>{if(e.target.closest('[data-new]')){showDlg(true);return}if(e.target.closest('[data-close]')||e.target.id==='dlg'){showDlg(false);return}const k=e.target.closest('[data-kind]');if(k)setKind(k.dataset.kind)});
-async function open(source){
+let CUR=null;
+async function open(source,extra){
+  CUR=source;
   $('dlg').hidden=false;$('dForm').hidden=true;$('job').hidden=false;$('go').hidden=true;started=true;
   $('job').innerHTML='<div class="prog"><div class="status"><span class="spin"></span>Starting</div></div>';
-  const r=await fetch('/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source})});
+  const r=await fetch('/api/open',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({source},extra||{}))});
   if(!r.ok){const j=await r.json();$('job').innerHTML='<div class="prog"><span class="err">'+esc(j.error)+'</span></div>';$('go').hidden=false;$('go').textContent='Try again';$('dForm').hidden=false;return}
   poll();
 }
@@ -535,10 +609,11 @@ async function poll(){
   clearTimeout(polling);polling=null;
   const j=await (await fetch('/api/job')).json();
   if(!j)return;
-  const done=j.url||j.error;
+  const done=j.url||j.error||j.ask;
   if(done&&!started)return;
   $('dlg').hidden=false;$('dForm').hidden=!j.error;$('job').hidden=false;$('go').hidden=!j.error;if(j.error)$('go').textContent='Try again';
-  $('job').innerHTML='<div class="prog"><div class="status">'+(j.error?'<span class="err">'+esc(j.error)+'</span>':j.url?'Ready. Opening Tovi…':'<span class="spin"></span>'+esc(j.step))+'</div><details class="logs"'+(j.error||window.__logsOpen?' open':'')+'><summary>Technical details</summary><pre id="log">'+esc(j.log.trim())+'</pre></details></div>';
+  if(j.ask){$('job').innerHTML=askHTML(j);return}
+  $('job').innerHTML='<div class="prog"><div class="status">'+(j.error?'<span class="err">'+esc(j.error)+'</span>':j.url?'Ready. Opening Tovi…':'<span class="spin"></span>'+esc(j.step))+'</div>'+(j.error?appsHTML(j,false)+(j.errorId?'<span class="hint">Error <span class="eid">'+esc(j.errorId)+'</span> · <a href="#help" data-report="'+esc(j.errorId)+'">Report this problem</a></span>':''):'')+'<details class="logs"'+(window.__logsOpen?' open':'')+'><summary>Technical details</summary><pre id="log">'+esc(j.log.trim())+'</pre></details></div>';
   const dd=document.querySelector('#job details');if(dd)dd.ontoggle=()=>{window.__logsOpen=dd.open};
   const l=$('log');if(l)l.scrollTop=l.scrollHeight;
   if(j.url&&started){const d=$('diagOn')?.checked;location.href=j.url+(d?(j.url.includes('?')?'&':'?')+'diagnose=1':'');return}
@@ -564,7 +639,60 @@ async function loadRecent(){LIST=await (await fetch('/api/recent')).json();rende
 document.querySelector('.seg.vt').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;VIEW=b.dataset.view;try{localStorage.setItem('kerf.view',VIEW)}catch{}renderList()});
 $('q').addEventListener('input',e=>{Q=e.target.value.trim().toLowerCase();if(!['','#projects','#running'].includes(location.hash))location.hash='#projects';renderList()});
 addEventListener('keydown',e=>{const typing=e.target.closest('input,textarea,select');if(e.key==='/'&&!typing){e.preventDefault();$('q').focus()}else if(e.key==='n'&&!typing&&!e.metaKey&&!e.ctrlKey&&$('dlg').hidden){e.preventDefault();showDlg(true)}else if(e.key==='Escape'){if(!$('dlg').hidden)showDlg(false);$('meMenu').hidden=true;$('meBtn').setAttribute('aria-expanded','false')}});
-$('f').addEventListener('submit',e=>{e.preventDefault();const v=$('src').value.trim();if(v)open(v);else $('src').focus()});
+$('f').addEventListener('submit',e=>{e.preventDefault();const v=$('src').value.trim();if(!v)return $('src').focus();
+  // Typed a few letters of a repository name: open the first match (the top row of the list).
+  if(KIND==='gh'&&!isLink(v)&&REPOS&&REPOS.repos){const m=matches(v)[0];if(m)return open(m.name)}
+  open(v)});
+// Your repositories, newest first; the field filters them, or takes any GitHub link.
+let REPOS=null,SIGN=null,DOC=null;
+const isLink=v=>v.indexOf('github.com')>-1||/^[A-Za-z0-9_.-]+[/][A-Za-z0-9_.-]+$/.test(v);
+const matches=q=>(REPOS&&REPOS.repos||[]).filter(r=>!q||r.name.toLowerCase().indexOf(q.toLowerCase())>-1);
+const REPO_ICO='<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20"/></svg>';
+async function loadRepos(){try{REPOS=await (await fetch('/api/repos')).json()}catch{REPOS={signedIn:null,repos:[]}}renderRepos()}
+function renderRepos(){
+  const box=$('repos');if(!box)return;
+  if(KIND!=='gh'){box.hidden=true;return}
+  box.hidden=false;
+  const ghMissing=DOC&&DOC.checks.some(c=>c.id==='gh'&&!c.ok);
+  if(SIGN&&(SIGN.state==='waiting'||SIGN.state==='starting')){
+    box.innerHTML=SIGN.code?'<div class="signin"><div class="tx"><b>Enter this code on GitHub</b><div class="ghcode">'+esc(SIGN.code)+'</div><span class="hint">Then come back here. Tovi never sees your password.</span></div><div class="acts"><button type="button" class="ghost" data-gh-cancel>Cancel</button><button type="button" data-gh-open>Copy and open GitHub</button></div></div>':'<div class="rhint"><span class="spin"></span>Asking GitHub for a sign-in code…</div>';return}
+  if(!REPOS){box.innerHTML='<div class="rhint"><span class="spin"></span>Loading your repositories…</div>';return}
+  if(REPOS.signedIn!==true){
+    box.innerHTML='<div class="signin"><div class="tx"><b>'+(SIGN&&SIGN.state==='failed'?esc(SIGN.error):'Sign in to GitHub')+'</b><span class="hint">'+(ghMissing?'Tovi needs GitHub’s app (gh) for this. See the setup list above.':'To see your repositories here, open private ones, and send pull requests. You sign in on github.com.')+'</span></div>'+(ghMissing?'':'<div class="acts"><button type="button" data-gh-login>'+(SIGN&&SIGN.state==='failed'?'Try again':'Sign in')+'</button></div>')+'</div>';return}
+  const v=$('src').value.trim();
+  if(isLink(v)&&!matches(v).length){box.innerHTML='';box.hidden=true;return}
+  const l=matches(v).slice(0,60);
+  box.innerHTML=l.length?l.map(r=>{const i=r.name.indexOf('/');return '<button type="button" class="repo" data-repo="'+esc(r.name)+'">'+REPO_ICO+'<span class="rn"><i>'+esc(r.name.slice(0,i+1))+'</i>'+esc(r.name.slice(i+1))+'</span><span class="rm">'+(r.private?'Private · ':'')+ago(Date.parse(r.pushed))+'</span></button>'}).join(''):'<div class="rhint">'+(REPOS.repos.length?'None of your repositories match. Paste a link to open any public repository.':'No repositories on this account yet. Paste a link to open any public repository.')+'</div>';
+}
+$('src').addEventListener('input',()=>renderRepos());
+async function ghLogin(){SIGN={state:'starting'};renderRepos();try{SIGN=await (await fetch('/api/github/login',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json()}catch{SIGN={state:'failed',error:'Tovi couldn’t start the GitHub sign-in.'}}renderRepos();if(SIGN.state==='waiting')setTimeout(pollSign,2000)}
+async function pollSign(){try{SIGN=await (await fetch('/api/github/login')).json()}catch{return setTimeout(pollSign,3000)}
+  if(SIGN.state==='waiting'){setTimeout(pollSign,2000);return}
+  if(SIGN.state==='done'){SIGN=null;REPOS=null;loadRepos();loadMe();loadDoctor()}else renderRepos()}
+document.addEventListener('click',async e=>{
+  const t=e.target.closest('[data-gh-login],[data-gh-open],[data-gh-cancel],[data-repo],[data-trust],[data-app],[data-git]');if(!t)return;
+  if(t.dataset.ghLogin!=null)return ghLogin();
+  if(t.dataset.ghOpen!=null){try{await navigator.clipboard.writeText(SIGN.code)}catch{}window.open(SIGN.url,'_blank','noopener');return}
+  if(t.dataset.ghCancel!=null){await fetch('/api/github/cancel',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'});SIGN=null;return renderRepos()}
+  if(t.dataset.repo){$('src').value=t.dataset.repo;return open(t.dataset.repo)}
+  if(t.dataset.trust!=null)return open(CUR,{trust:true});
+  if(t.dataset.app!=null)return open(CUR,{trust:true,app:t.dataset.app});
+  if(t.dataset.git!=null){t.disabled=true;const r=await (await fetch('/api/doctor/install-git',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})).json();t.textContent=r.ok?'Installer opened':'Couldn’t start';if(!r.ok)t.title=r.error}
+});
+// What this Mac still needs (only what's missing and required; GitHub sign-in has its own row below).
+async function loadDoctor(){try{DOC=await (await fetch('/api/doctor')).json()}catch{return}
+  const miss=DOC.checks.filter(c=>!c.ok&&!c.optional&&c.id!=='github');
+  $('setup').hidden=!miss.length;
+  $('setup').innerHTML=miss.map(c=>'<div class="crow"><span class="dot"></span><span class="tx"><b>'+esc(c.name)+'</b><span class="hint">'+esc(c.fix)+'</span></span>'+(c.action==='install-git'?'<button type="button" class="ghost" data-git>Install</button>':'')+'</div>').join('');
+  renderRepos();renderChecks()}
+function renderChecks(){const el=$('checks');if(!el||!DOC)return;el.innerHTML=DOC.checks.map(c=>'<div class="srow"><div class="tx"><b>'+esc(c.name)+'</b><span class="hint">'+esc(c.detail)+(c.fix?' · '+esc(c.fix):'')+'</span></div><span class="'+(c.ok?'ok':c.optional?'hint':'err')+'">'+(c.ok?'Ready':c.optional?'Optional':'Needed')+'</span></div>').join('')}
+// Questions Tovi needs answered before it can open the project.
+function appsHTML(j,pick){if(!j.apps||j.apps.length<2&&pick)return '';if(!pick&&!(j.apps.length>1))return '';
+  return '<div class="apps">'+j.apps.map(a=>'<button type="button" class="repo"'+(pick&&!a.problem?' data-app="'+esc(a.rel)+'"':' disabled')+'>'+REPO_ICO+'<span class="rn">'+esc(a.name)+' <i>'+esc(a.rel==='.'?'':a.rel)+'</i>'+(a.problem?'<small>'+esc(a.problem)+'</small>':'')+'</span>'+(a.problem?'':'<span class="rm">'+(a.framework==='next'?'Next.js':'Vite')+'</span>')+'</button>').join('')+'</div>'}
+function askHTML(j){
+  if(j.ask.kind==='trust')return '<div class="ask"><b>Only open projects you trust</b><p class="hint">'+esc(j.ask.repo)+' isn’t one of your repositories. Opening it installs its packages, which runs the project’s own setup scripts on this Mac.</p><div class="acts"><button type="button" class="ghost" data-close>Cancel</button><button type="button" data-trust>Open anyway</button></div></div>';
+  return '<div class="ask"><b>Which app do you want to edit?</b><p class="hint">This repository has more than one. Tovi can open the ones without a note.</p>'+appsHTML(j,true)+'</div>';
+}
 $('recent').addEventListener('click',e=>{const m=e.target.closest('[data-more]');if(m){e.stopPropagation();return cardMenu(m.closest('.proj'),m)}const b=e.target.closest('[data-src]');if(!b)return;if(b.dataset.url){location.href=b.dataset.url;return}$('src').value=b.dataset.src;open(b.dataset.src)});
 // You: picture and name at the top of the sidebar; the menu under it.
 async function loadMe(){try{const m=await (await fetch('/api/me')).json();const ini=esc((m.name||'?').trim()[0]||'?').toUpperCase();const av=m.avatar?'<img src="'+esc(m.avatar)+'" alt="" data-i="'+ini+'" onerror="this.replaceWith(this.dataset.i)">':ini;$('meAv').innerHTML=av;$('setAv').innerHTML=av;$('meName').textContent=m.name||'You';$('meWho').textContent=m.login?'Signed in to GitHub as '+m.login:'Not signed in to GitHub';if(document.activeElement!==$('nmIn'))$('nmIn').value=m.name||''}catch{}}
@@ -631,5 +759,17 @@ function stab(t){t=['account','ai','look','about'].includes(t)?t:'account';docum
 document.querySelector('.stabs').addEventListener('click',e=>{const b=e.target.closest('[data-st]');if(b)stab(b.dataset.st)});
 try{stab(localStorage.getItem('kerf.stab'))}catch{stab('account')}
 $('nmIn').addEventListener('change',()=>$('nmf').requestSubmit());
-loadKey();loadRecent();loadAbout();loadMe();poll();
+loadKey();loadRecent();loadAbout();loadMe();poll();loadDoctor();
+// Quit: stops Tovi and every app it started (unsent edits are already saved in each project).
+$('quitBtn').addEventListener('click',async e=>{e.preventDefault();try{await fetch('/api/quit',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})}catch{}document.body.innerHTML='<main style="display:grid;place-items:center;min-height:100vh;color:var(--ink2)">Tovi has quit. Open the Tovi app to start it again.</main>'});
+// Report a problem: preview exactly what would be shared; saving keeps a copy in ~/Kerf/reports and opens a
+// pre-filled issue on Tovi's public GitHub page, which you read and post yourself.
+let REP_CTX={};
+async function report(save){const r=await (await fetch('/api/report',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({note:$('repNote').value,context:REP_CTX,save})})).json();
+  $('repOut').hidden=false;$('repJson').textContent=JSON.stringify(r.report,null,2);
+  $('repWhere').textContent=save?'Saved to '+r.file.replace(/^.*[/]Kerf[/]/,'~/Kerf/')+'. GitHub opened in a new tab: check the text, then post it (it’s public).':'This is everything the report contains.';
+  if(save&&r.issueUrl)window.open(r.issueUrl,'_blank','noopener')}
+$('repPrev').addEventListener('click',()=>report(false));
+$('repSave').addEventListener('click',()=>report(true));
+document.addEventListener('click',e=>{const a=e.target.closest('[data-report]');if(!a)return;REP_CTX={errorId:a.dataset.report,area:'setup'};$('dlg').hidden=true;setTimeout(()=>{$('repNote').value='Opening a project failed ('+a.dataset.report+').';$('report').scrollIntoView({block:'center'});$('repNote').focus()},50)});
 </script></body></html>`;
