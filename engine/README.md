@@ -9,11 +9,14 @@ New to this project? Read `../HANDOFF.md` first.
 
 ## What it works with
 
-- React apps built with **Vite**, or with **Next.js 13+** (webpack dev server; Turbopack isn't supported yet)
-- Styled with **Tailwind CSS v3** (`tailwind.config` in JS or TS)
+- React apps built with **Vite**, or with **Next.js 13+** (webpack, or Turbopack: the default from Next 16)
+- Styled with **Tailwind CSS v3** (`tailwind.config` in JS or TS) or **v4** (CSS-first `@theme`, shadcn's oklch tokens)
+
+Tested on: Northfold (Vite + Tailwind v3), a Vite + Tailwind v4 + cva sample, and Next.js 15.5 (webpack) and
+16.4 (Turbopack) samples with Tailwind v4. Not yet tested on a real team's Next.js or v4 project.
 
 Anything else gets a plain explanation on the start page: Create React App, Remix,
-Astro, Gatsby, Tailwind v4, no Tailwind, or Next.js 12 and older.
+Astro, Gatsby, no Tailwind, or Next.js 12 and older.
 
 ## Open a project (start screen)
 
@@ -145,8 +148,9 @@ repeated by a list are protected: Tovi explains and points you to the parent.
 
 ## AI
 
-Paste your Anthropic key on the start page once. It's saved to `engine/.env`,
-which is git-ignored. Then:
+Paste your Anthropic key in Settings once. It's saved to `engine/.env` (git-ignored, only you can read it),
+or `~/Kerf/.env` in the Mac app (`TOVI_ENV`). Usage and an estimated cost per request are logged to
+`~/Kerf/usage.jsonl` and shown in Settings → AI. Then:
 
 - **Chat (⌘K):** describe a change to the selection (with its parents and children), or to the whole screen when nothing is selected.
 - **Notes (A):** drag over an area (or click for a pin) and write what should change in the bar that opens
@@ -219,6 +223,13 @@ node scripts/live-check.mjs http://localhost:5173   # real edits against a runni
 The founder is choosing what comes next from `../CHECKLIST.md`. The leading ideas:
 - **Match to Figma**
 - **Hover, disabled and empty states**
-- **One-step install**
-- **Safer PRs** (build check, before/after screenshots)
-- **Tailwind v4**
+- See `../docs/PRODUCTION-REMAINING-TASKS.md` for what's left before beta and launch.
+
+## Building the Mac app
+
+```bash
+scripts/build-mac-app.sh            # downloads Node and gh (checksums verified) → ../dist/Tovi.app and Tovi.zip
+```
+
+Unsigned until there's an Apple Developer account (people right-click → Open the first time). The app starts the
+start page on this Mac only and opens it in the browser; quit from the start page menu.

@@ -1,7 +1,7 @@
 # Tovi: the complete brief for the next agent
 
 **Read this first, then `CLAUDE.md` (product decisions, design tokens, PRD links), then `CHECKLIST.md` (every feature idea with the founder's decision).**
-Last updated: 2026-11-16 (production-readiness P0: see `docs/PRODUCTION-*.md`).
+Last updated: 2026-11-16 (production-readiness P0 and P1 on branch `kerf/production-readiness`: see `docs/PRODUCTION-*.md`).
 
 ---
 
@@ -63,7 +63,7 @@ node bin/kerf-home.mjs                         # start page → http://localhost
 - **Open one app directly:** `node bin/kerf.mjs /path/to/app`. It picks Vite or Next.js automatically.
 - **If ports are busy:** `lsof -t -iTCP:4100 -sTCP:LISTEN | xargs kill` (same for 5173…).
 - **Website locally:** `cd website && python3 -m http.server 4300` → http://localhost:4300
-- **Tests:** `cd engine && npm test` → **71 tests, all passing** (`test/engine.test.mjs` editing, `test/safety.test.mjs` security, crash-safe history and hand off).
+- **Tests:** `cd engine && npm test` → **86 tests, all passing** (`engine.test.mjs` editing; `safety.test.mjs` security, crash-safe history, hand off; `p1.test.mjs` Tailwind v4, oklch, logs, reports, monorepos, TypeScript check, usage).
 - **End-to-end edit check against a running app:** `node scripts/live-check.mjs http://localhost:5173`
 - **After any engine change:** restart Tovi so Tobi gets the new code. Kill 4100 and the app port, then rerun `kerf-home.mjs`. Tobi often runs it in a Claude terminal tab.
 
@@ -88,10 +88,10 @@ node bin/kerf-home.mjs                         # start page → http://localhost
    - A second hand-off updates the same PR and adds a comment.
 
 **Supported today:**
-- React with **Vite**, or **Next.js 13+** (webpack dev server, not Turbopack)
-- **Tailwind v3** (JS or TS config)
+- React with **Vite**, or **Next.js 13+** (webpack, or Turbopack via `turbopack.rules`, the Next 16 default)
+- **Tailwind v3** (JS or TS config) or **v4** (`src/tailwind4.mjs` reads Tailwind's own `theme.css` plus the app's `@theme` blocks; oklch colours read and written)
 
-Anything else gets a plain explanation: CRA, Remix, Astro, Gatsby, Tailwind v4, no Tailwind, Next 12.
+Anything else gets a plain explanation: CRA, Remix, Astro, Gatsby, no Tailwind, Next 12. Monorepos with several apps ask which one.
 
 ### Engine files (`engine/`)
 
@@ -121,6 +121,12 @@ Anything else gets a plain explanation: CRA, Remix, Astro, Gatsby, Tailwind v4, 
 | `src/prshots.mjs` | PR pictures: which pages changed, push the images to the `tovi-screenshots/` side branch, build the Before/After markdown |
 | `src/guard.mjs` | Who may call the local servers: loopback Host, same Origin, JSON only, cross-site refused; `readJson()` with a size cap. Used by the start page and `/__kerf` |
 | `src/paths.mjs` | `insideApp()` (follows links before checking the folder) and `PROTECTED` setup files that free-form code edits never touch |
+| `src/setup.mjs` | Setup check (Node, Git, gh, GitHub sign-in, Chrome, disk), Apple's Git installer, GitHub sign-in with a one-time code (`gh auth login --web`), your repositories, "is this repo yours" |
+| `src/log.mjs` | Error log in `~/Kerf/logs` (JSON lines, error IDs `TV-XXXXXX`, secrets redacted, 14 days) and Report a problem (preview → file in `~/Kerf/reports` + pre-filled GitHub issue) |
+| `src/usage.mjs` | AI usage and estimated cost per request in `~/Kerf/usage.jsonl`; list prices per model |
+| `src/env.mjs` | The one place keys are read and saved (`TOVI_ENV`, default `engine/.env`) |
+| `src/tailwind4.mjs` | Tailwind v4: version, the CSS file that loads Tailwind, `@theme` → the v3-shaped theme the rest of Tovi uses |
+| `scripts/build-mac-app.sh` | Builds `dist/Tovi.app` (bundled Node, npm, gh; unsigned) |
 | `src/person.mjs`, `prefs.mjs`, `recent.mjs` | The designer's name, theme preference and recent projects, kept in `~/Kerf/` |
 | `editor/index.html`, `editor.js` (~4,600 lines, plain-JS IIFE, state in `S`), `editor.css` (~1,700 lines; later override blocks are appended at the end) | The entire editor UI |
 | `test/engine.test.mjs` | 55 engine tests |
@@ -282,7 +288,7 @@ Tobi accepted all recommendations on 9 Nov 2026 (see `CHECKLIST.md`). **Build in
 - Website launch and deploy, the beta invite backend, a light-theme pass, billing (free with your own key, paid with Tovi's AI).
 
 **Known gaps:**
-- Next.js has only been tested on a sample app; Turbopack isn't supported.
+- Next.js and Tailwind v4 are tested on samples only (Next 15.5 webpack, Next 16.4 Turbopack, Vite + v4), not on a real team's project yet.
 - Font size changes can also change line height, because Tailwind size classes carry one.
 - Fit has a 50% minimum in very narrow windows.
 - Double-click-to-retype text wasn't verified with a real double-click.

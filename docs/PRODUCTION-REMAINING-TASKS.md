@@ -1,50 +1,70 @@
 # Tovi: remaining production tasks
 
-Updated 2026-11-16, after P0. Full reasoning per item is in `docs/PRODUCTION-READINESS-AUDIT.md`; what's done is in `docs/PRODUCTION-IMPLEMENTATION-REPORT.md`.
+Updated 2026-11-16, after P0 and P1 (branch `kerf/production-readiness`). The reasoning per item is in `docs/PRODUCTION-READINESS-AUDIT.md`; what's built and how it was checked is in `docs/PRODUCTION-IMPLEMENTATION-REPORT.md`.
 
-**Status:** P0 done. Next is P1. P2 waits on Tobi's decision about a hosted backend.
+**Status:** P0 and P1 are done. **P2 (accounts, plans, billing, AI allowance, founder admin) waits on two decisions from Tobi** (below). P3 (website) can start in parallel.
 
 ## Founder actions (only Tobi can do these)
 
 | Action | Needed for | When |
 |---|---|---|
-| Restart your running Tovi (start page on :4100) after this branch is merged, so the security fixes take effect. Until then it's still reachable from your Wi-Fi network | P0 in daily use | After merge |
-| Decide: merge `kerf/production-readiness` into `main` (opens as a PR when you say so) | Everything | Now |
-| Apple Developer account ($99/yr) for a signed, notarised Mac app | 1.1 one-step install | P1 |
-| Decide the hosted backend approach (my recommendation: Supabase or a Cloudflare Worker + D1, GitHub-only sign-in) | Accounts, plans, admin | Before P2 |
-| Choose a payment provider after the comparison (no accounts created for you) | Billing | P2 |
-| Buy/confirm `usetovi.com` and set up `hello@usetovi.com` | Website, invite emails | P3 |
-| Review the privacy and terms drafts (ideally with a lawyer) | Public website | P3 |
-| OK for one test PR on `squarepegng/northfold-demo` to re-verify a real GitHub hand off with the new staging | Confidence | Any time |
+| Decide whether `kerf/production-readiness` becomes a pull request and gets merged into `main` | Everything | Now |
+| After merging: restart your running Tovi (start page on :4100). Until then it still uses the old code, which other computers on your Wi-Fi can reach | Safety in daily use | After merge |
+| OK one test pull request on `squarepegng/northfold-demo`, to re-check a real GitHub hand off (and the sign-in → repository list flow with your real account) | Confidence before beta | Any time |
+| Apple Developer account ($99/yr) so Tovi.app can be signed and notarised (otherwise testers right-click → Open, and some company Macs block it) | Beta testers | Before beta |
+| An app icon for Tovi.app (today it uses the default icon) | Beta | Before beta |
+| **Decision 1: hosted backend** (recommendation below) | P2 | Now |
+| **Decision 2: payment provider** (comparison below). Tovi creates no accounts and accepts no terms for you | P2 billing | Now |
+| Buy/confirm `usetovi.com` and the `hello@usetovi.com` mailbox | Website, invite emails | P3 |
+| Review the privacy and terms drafts, ideally with a lawyer | Public website | P3 |
+| Your OpenAI and Google keys in Settings, so 1.8 can be verified | Public launch | Before launch |
 
-## P1: next
+## P1 leftovers (small, not blocking a private beta)
 
-| Task | Blocked by | Notes |
+| Task | Why it's left | Notes |
 |---|---|---|
-| One-step install (1.1): Mac app wrapping today's engine, with a "doctor" check (Node, git, gh + sign-in, Chrome, disk) and GitHub sign-in on GitHub's page | Apple Developer account for signing; can build unsigned first | Add a per-launch secret between the app shell and the local servers |
-| Warning before installing a repo you don't own ("this project runs its own setup scripts") | — | |
-| Clone into a temp folder then rename (a failed clone no longer counts as "your copy"); `gh repo clone` for private repos | — | |
-| Compatibility report (✓/✗ per app in a monorepo) and an app picker | — | Data already in `job.apps` |
-| Tailwind v4 (1.7) incl. shadcn on v4 | — | New CSS-first theme reader |
-| Next.js with Turbopack (Next 15 `--turbopack`, Next 16 default) | — | Loader via `turbopack.rules`; detect Next's error overlay for auto-undo |
-| TypeScript check at hand off (`tsc --noEmit`, blocks only on changed files) | — | |
-| Error log with error IDs (`~/Kerf/logs`), redaction of keys/tokens, friendly 500s, opt-in "Report a problem" (local file + pre-filled GitHub issue) | — | Sending reports to a server waits for P2 |
-| AI: roll back a whole batch if one edit fails; apply only edits Tovi actually proposed; local usage and cost log; schema-limit regression test | — | No paid calls needed except 1–2 cheap probes |
-| Label OpenAI/Gemini "not tested yet" until 1.8 | — | |
-| Delete Tovi's copy of a project / clear history (with an unsent-edits guard) | — | |
-| Hand off: plain message when `gh pr create` fails; branch-name collision; show "you're on branch kerf/…" | — | |
-| Privacy notice before the first AI use and on the hand-off pictures ("don't attach pictures" option) | — | |
-| Editor accessibility and states pass (menus by keyboard, dialog focus) | — | Audit, then fix; no redesign |
-| `npm audit` advisories in puppeteer-core sub-dependencies | Upstream puppeteer release | Try `overrides`; low practical risk |
-| Vendor the icon previews (lucide-static, phosphor) instead of unpkg images | — | Low risk (images only) |
+| A per-launch secret between Tovi.app and its local servers | Only matters once the Mac app is the main way in | The guard already blocks websites and the network |
+| Keys in the macOS Keychain instead of `~/Kerf/.env` | Same | `.env` is owner-only (mode 600) and outside the app |
+| Icon previews from unpkg → served by Tovi | Images only, no scripts | Low risk |
+| A real team's Next.js, Tailwind v4 and TypeScript project | Needs a real project (with permission) | Samples all pass |
+| Clean-Mac install test of Tovi.app (Gatekeeper, the download path) | Needs a clean macOS user or Mac | The bundled engine ran with a stripped PATH |
+| "Apply only what Tovi proposed" on the server | Low value now that other websites are blocked | Revisit with cloud mode |
 
-## P2: needs a decision first
+## Decision 1: hosted backend (for accounts, plans, billing, Tovi-managed AI, admin)
 
-Accounts (GitHub sign-in), plans (Free / Pro / Team), billing (checkout, renewals, failed payments, cancel, upgrades), AI allowance and enforcement per user, founder admin (users, paying users, AI spend, revenue, errors). **Blocked by:** Tobi's backend and payment-provider decisions.
+Tovi has no server today. Paid plans need one for: sign-in, plans and allowances, payment webhooks, a proxy that holds Tovi's own AI key and meters each user, problem reports, and your admin view.
+
+**Recommendation: Supabase**, with GitHub as the only sign-in.
+- One dashboard for users, data and logs, which suits a designer-founder.
+- Postgres with per-user access rules; GitHub sign-in is built in (testers already have GitHub).
+- Edge Functions for payment webhooks and the AI proxy (Tovi's key never leaves the server; each request is metered against the plan's allowance before it's sent).
+- Free tier is enough for the beta; the paid tier ($25/month) when it matters.
+
+**Alternative:** Cloudflare Workers + D1 (cheaper at scale, a fast AI proxy at the edge, but more pieces to wire and no built-in user dashboard).
+
+Desktop sign-in would use GitHub's device code (the same flow Tovi already uses for gh), so nobody pastes tokens.
+
+## Decision 2: payment provider (checked 2026-11-16, confirm with each provider before signing up)
+
+| | Paddle | Lemon Squeezy | Stripe (via Atlas US company) | Paystack |
+|---|---|---|---|---|
+| Who handles sales tax/VAT worldwide | **Paddle** (merchant of record) | **Lemon Squeezy** (merchant of record) | **You** (Stripe Tax helps, but you file) | You |
+| Pays out to Nigeria | Listed by third-party trackers (2026); not confirmed on Paddle's own page | Bank payouts listed for Nigeria in their docs; USD | US company and US bank account needed | Yes (NGN; USD to a Zenith domiciliary account) |
+| Fees | ~5% + 50¢ | 5% + 50¢, plus about 1.5% international and 0.5% on subscriptions (third-party figures) | ~2.9% + 30¢ plus international and Billing fees; Atlas $500 once, then about $400/yr agent + Delaware tax | ~3.9% on USD cards (help-centre figure, undated) |
+| Subscriptions, upgrades, failed-payment retries | Yes | Yes | Yes (best tooling) | Yes (Plans + Subscriptions) |
+| Fit for Tovi | **Best first choice**: software-only, global tax handled | **Good fallback**: simpler, smaller | Best later, when volume justifies running your own tax | Only for Nigerian customers paying in naira |
+
+**Recommendation:** apply to **Paddle** first, with **Lemon Squeezy** as the fallback if Paddle's review is slow or says no. Move to Stripe through a US company only when revenue makes the lower fees worth handling tax yourself. Tovi's billing code will talk to one small "billing" module, so the provider can be switched later without touching the rest.
+
+Sources: [Paddle country trackers (AgentaOS)](https://agentaos.ai/answers/which-merchant-of-record-pays-out-to-my-country), [supportedcountries.com/paddle](https://supportedcountries.com/paddle/), [Lemon Squeezy supported countries](https://docs.lemonsqueezy.com/help/getting-started/supported-countries), [Lemon Squeezy pricing](https://www.lemonsqueezy.com/pricing), [Lemon Squeezy fees (AgentaOS)](https://agentaos.ai/answers/lemon-squeezy-fees), [Stripe Atlas review (Rho)](https://www.rho.co/blog/stripe-atlas-review), [Delaware costs (Stripe)](https://stripe.com/en-de/resources/more/delaware-incorporation-costs-and-fees-what-corporations-and-llcs-need-to-know), [Paystack international payments](https://support.paystack.com/hc/en-us/articles/360009973799-Can-I-accept-payments-in-US-Dollars-USD-).
+
+## P2 (after the decisions)
+
+Accounts (GitHub sign-in, sessions, sign-out); plans Free / Pro / Team with entitlements checked in Tovi; checkout, verification webhooks, renewals, failed payments, cancel, upgrade/downgrade, billing history; Tovi-managed AI through the proxy with monthly allowances and enforcement; per-user usage and cost (the local log in `~/Kerf/usage.jsonl` already has the shape); problem reports sent to the backend (opt-in); founder admin (users, active and paying users, subscriptions, AI spend, revenue, failed payments, errors).
 
 ## P3
 
-Website deploy as its own Vercel project (root `website/`), domain + HTTPS, real invite backend (set `data-endpoint` on the form), cookie-free analytics, privacy and terms pages, Open Graph/Twitter metadata, favicon, `robots.txt`, `sitemap.xml`, responsive/browser pass, download instructions.
+Website as its own Vercel project (root `website/`), domain + HTTPS, the invite form's `data-endpoint` connected (a Supabase table if Decision 1 is Supabase), cookie-free analytics, privacy and terms pages, Open Graph/Twitter metadata, favicon, `robots.txt`, `sitemap.xml`, phone/tablet/desktop and browser checks, download instructions for Tovi.app.
 
 ## P4 (later)
 
@@ -52,7 +72,6 @@ Figma match (2.1), states (2.3), visual regression, "used in N places", design-s
 
 ## Verdict
 
-- **Now (after P0):** safe to keep developing and to show in demos. Not yet ready for beta testers on their own machines: they still need a developer to install Node, git and gh, and Tailwind v4 apps can't open.
-- **Private beta:** after P1's install, Tailwind v4 and error reports.
-- **Paid beta:** after P2.
-- **Public launch:** after P2, P3, and verified OpenAI + Gemini (1.8).
+- **Now:** ready for a **private beta with a handful of hand-picked testers**, once the branch is merged, Tovi.app is signed (or testers accept right-click → Open) and one real hand off has been re-checked on northfold-demo.
+- **Paid beta:** after P2 (backend, billing, Tovi-managed AI).
+- **Public launch:** after P2, P3, verified OpenAI + Gemini (1.8), and a few real teams' projects on Next.js / Tailwind v4.
