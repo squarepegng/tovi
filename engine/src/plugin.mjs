@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { tagSource } from './ast.mjs';
+import { checkRequest, readJson } from './guard.mjs';
 import { loadTheme } from './tailwind.mjs';
 import { createEditor, KerfError } from './edit.mjs';
 import { propose, diagnose, aiConfig, PROVIDERS, MODELS, listModels } from './ai.mjs';
@@ -20,19 +21,14 @@ import { googleFontFiles } from './fonts.mjs';
 import { realShots, chromePath } from './shots.mjs';
 import { searchPhotos, photoUsed, illustrate, envKey, saveEnv } from './images.mjs';
 
-function readBody(req) {
-  return new Promise((resolve, reject) => {
-    let data = '';
-    req.on('data', (c) => (data += c));
-    req.on('end', () => {
-      try { resolve(data ? JSON.parse(data) : {}); } catch (e) { reject(e); }
-    });
-    req.on('error', reject);
-  });
-}
+// Images (uploads, screenshots for the AI, design references) travel as base64, so the editor's cap is generous.
+const BODY_LIMIT = 40 * 1024 * 1024;
 
 const EDITOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../editor');
 const ASSETS = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/editor.js': ['editor.js', 'text/javascript'], '/editor.css': ['editor.css', 'text/css'] };
+// Libraries the editor uses come from Tovi's own install (never a public CDN at runtime: this page can change code).
+const require_ = createRequire(import.meta.url);
+const VENDOR = { '/vendor/html-to-image.js': path.join(path.dirname(require_.resolve('html-to-image/package.json')), 'dist/html-to-image.js') };
 
 // Tailwind loads tailwind.config with a plain require first. On newer Node versions that can load an ES-module
 // config, which can never be reloaded, so edits Tovi makes to it (fonts, colour tokens) would only show after a
@@ -84,6 +80,9 @@ export async function createKerf(webRoot) {
         res.setHeader('Content-Type', 'application/json');
         res.end(JSON.stringify(body));
       };
+      // Only Tovi's own editor (and tools on this Mac) may use this API; see guard.mjs.
+      const refused = checkRequest(req);
+      if (refused) return send(403, { error: refused });
       try {
         const route = req.url.split('?')[0];
         if (req.method === 'GET' && ASSETS[route]) {
@@ -93,10 +92,15 @@ export async function createKerf(webRoot) {
           res.setHeader('Cache-Control', 'no-store');
           return res.end(fs.readFileSync(path.join(EDITOR, ASSETS[route][0]), 'utf8'));
         }
+        if (req.method === 'GET' && VENDOR[route]) {
+          res.setHeader('Content-Type', 'text/javascript');
+          res.setHeader('Cache-Control', 'max-age=86400');
+          return res.end(fs.readFileSync(VENDOR[route], 'utf8'));
+        }
         if (req.method === 'GET' && route === '/project') {
           const pkg = JSON.parse(fs.readFileSync(path.join(webRoot, 'package.json'), 'utf8'));
           const g = session.repoInfo();
-          return send(200, { name: g.repo || pkg.name || path.basename(webRoot), branch: g.git ? g.branch : null, repo: g.repo, gh: g.gh, files: g.files || [] });
+          return send(200, { name: g.repo || pkg.name || path.basename(webRoot), branch: g.git ? g.branch : null, repo: g.repo, gh: g.gh, files: g.files || [], historyProblem: session.loadProblem() });
         }
         if (req.method === 'GET' && route === '/models') return send(200, await listModels(new URL(req.url, 'http://x').searchParams.get('provider')));
         if (req.method === 'GET' && route === '/prefs') return send(200, readPrefs());
@@ -104,7 +108,6 @@ export async function createKerf(webRoot) {
         if (req.method === 'GET' && route === '/person') return send(200, { name: readPerson(webRoot), login: ghLogin, avatar: ghLogin ? `https://github.com/${ghLogin}.png?size=96` : null });
         if (req.method === 'GET' && route === '/versions') return send(200, session.list());
         if (req.method === 'GET' && route === '/chat') return send(200, session.chat());
-        // Which AI keys are saved (never the keys themselves), for the Settings window.
         // Which AI keys are saved (never the keys themselves), the chosen AI and its model.
         if (req.method === 'GET' && route === '/keys') {
           const c = aiConfig();
@@ -126,7 +129,7 @@ export async function createKerf(webRoot) {
         if (req.method === 'GET' && route === '/theme') return send(200, theme);
         if (req.method === 'GET' && route === '/changes') return send(200, editor.history.map(({ rel, loc, change, summary, at }) => ({ file: rel, loc, change, summary, at })));
         if (req.method !== 'POST') return send(404, { error: 'Not found' });
-        const body = await readBody(req);
+        const body = await readJson(req, BODY_LIMIT);
         if (route === '/keys' && req.method === 'POST') {
           const { provider, key } = body || {};
           const pr = PROVIDERS[provider];
@@ -157,10 +160,13 @@ export async function createKerf(webRoot) {
         if (route === '/direction') { const d = session.setDirection(body); return send(200, d ? { ...d, refs: d.refs.map(({ data, ...r }) => r) } : null); }
         // Every change is saved to .kerf/ so a restart keeps undo, versions and chat.
         const s0 = send;
-        const send2 = (status, b) => { if (status === 200 && route !== '/inspect' && route !== '/ai') session.save(); return s0(status, b); };
+        const send2 = (status, b) => { if (status === 200 && route !== '/inspect' && route !== '/ai' && !session.save() && b && typeof b === 'object' && !Array.isArray(b)) b = { ...b, saveError: session.saveError() }; return s0(status, b); };
         if (typeof body?._page === 'string') editor.setPage(body._page);
         const writes = ['/edit', '/undo', '/ai/apply', '/structure'];
         if (writes.includes(route) && session.isPeeking()) return send(409, { error: 'You’re looking at an earlier version. Close it to keep editing.' });
+        // During a hand off the files briefly hold their earlier versions (for the "before" pictures): no edits then.
+        const fileWrites = [...writes, '/token', '/fonts', '/restore', '/peek', '/unpeek', '/upload'];
+        if (fileWrites.includes(route) && session.busy()) return send(409, { error: 'Tovi is handing off your changes. Try again in a moment.' });
         if (route === '/person') return send(200, { name: savePerson(body?.name) });
         // Switch which GitHub account this Mac uses (gh auth switch): only to an account already signed in.
         if (route === '/account') {
@@ -288,7 +294,7 @@ export async function createKerf(webRoot) {
         }
         return send(404, { error: 'Not found' });
       } catch (e) {
-        send(e instanceof KerfError ? 422 : 500, { error: e.message });
+        send(e instanceof KerfError ? 422 : e.status || 500, { error: e.message });
       }
     },
   };

@@ -25,6 +25,8 @@
       }
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || r.statusText);
+      // The change was made but its history couldn't be saved: say so once, plainly.
+      if (j && j.saveError && S.saveErr !== j.saveError) { S.saveErr = j.saveError; toast(j.saveError, '', true); }
       return j;
     }
   };
@@ -2834,7 +2836,7 @@
     }));
     return own + parts.join('');
   }
-  const loadH2i = () => (h2i ||= new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://unpkg.com/html-to-image@1.11.11/dist/html-to-image.js'; sc.onload = () => res(window.htmlToImage); sc.onerror = rej; document.head.appendChild(sc); }));
+  const loadH2i = () => (h2i ||= new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = '/__kerf/vendor/html-to-image.js'; sc.onload = () => res(window.htmlToImage); sc.onerror = rej; document.head.appendChild(sc); }));
   async function captureScreen(full = false) {
     if (!D || !W) return null;
     try {
@@ -4541,7 +4543,7 @@
     const go = () => setTimeout(() => { if (!S.diagnosing) { toast('Tovi is checking your product for design issues…'); runDiagnoseProduct(); } }, 2500);
     if (frame.contentDocument?.readyState === 'complete' && frame.contentWindow?.location.href !== 'about:blank') go(); else frame.addEventListener('load', go, { once: true });
   }
-  api('/project').then((p) => { S.project = p; renderTop(); }).catch(() => {});
+  api('/project').then((p) => { S.project = p; renderTop(); if (p.historyProblem) toast(p.historyProblem, '', true); }).catch(() => {});
   api('/changes').then((c) => { S.count = c.length; renderBar(); }).catch(() => {});
   api('/chat').then((c) => { S.chat = (c.messages || []).map((m) => (m.role === 'kerf' && m.status === 'pending' ? { ...m, status: 'discarded' } : m)); S.notes = c.notes || []; renderAI(); }).catch(() => {});
 

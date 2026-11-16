@@ -10,6 +10,7 @@ import { readRecent, RECENT_FILE } from '../src/recent.mjs';
 import { readPrefs, savePrefs } from '../src/prefs.mjs';
 import { readPerson, savePerson } from '../src/person.mjs';
 import { execFile } from 'node:child_process';
+import { checkRequest, readJson } from '../src/guard.mjs';
 import { MODELS, PROVIDERS, listModels } from '../src/ai.mjs';
 
 const ENV = path.join(path.dirname(fileURLToPath(import.meta.url)), '../.env');
@@ -64,7 +65,23 @@ const send = (res, status, body, type = 'application/json') => {
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 };
 
+// Every request is checked (loopback Host, same-origin, JSON only) and a bad one gets a 4xx, never a crash.
 http.createServer(async (req, res) => {
+  const refused = checkRequest(req);
+  if (refused) return send(res, 403, { error: refused });
+  try { await route(req, res); } catch (e) {
+    if (!res.headersSent) send(res, e.status || 500, { error: e.status ? e.message : 'Something went wrong on Tovi’s start page. Try again.' });
+    if (!e.status) console.error('Tovi start page error:', e.message);
+  }
+}).on('error', (e) => {
+  if (e.code !== 'EADDRINUSE') throw e;
+  console.log(`Tovi is already running at http://localhost:${PORT} (or another app is using port ${PORT}).`);
+  console.log(`To use a different port: KERF_PORT=4200 node bin/kerf-home.mjs`);
+  process.exit(1);
+// Loopback only: other computers on the same network can't reach the start page.
+}).listen(PORT, '127.0.0.1', () => console.log(`Tovi is ready: http://localhost:${PORT}`));
+
+async function route(req, res) {
   if (req.method === 'GET' && req.url === '/') return send(res, 200, PAGE, 'text/html; charset=utf-8');
   if (req.method === 'GET' && req.url === '/api/job') return send(res, 200, job && { ...job, repoRoot: undefined });
   if (req.method === 'GET' && req.url === '/api/key-status') {
@@ -73,18 +90,16 @@ http.createServer(async (req, res) => {
     return send(res, 200, { set: /^ANTHROPIC_API_KEY=sk-ant-\S+/m.test(env), unsplash: /^UNSPLASH_ACCESS_KEY=\S+/m.test(env), openai: /^OPENAI_API_KEY=\S+/m.test(env), gemini: /^GEMINI_API_KEY=\S+/m.test(env), provider, model: env.match(/^AI_MODEL=(\S+)/m)?.[1] || PROVIDERS[provider].model, models: MODELS, labels: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])) });
   }
   if (req.method === 'POST' && req.url === '/api/unsplash-key') {
-    let body = '';
-    for await (const c of req) body += c;
-    const key = String(JSON.parse(body || '{}').key || '').trim();
+    const body = await readJson(req);
+    const key = String(body.key || '').trim();
     if (!/^[A-Za-z0-9_-]{30,}$/.test(key)) return send(res, 400, { error: 'That does not look like an Unsplash Access Key. Copy the “Access Key” from your Unsplash app page.' });
     setEnv('UNSPLASH_ACCESS_KEY', key);
     return send(res, 200, { ok: true });
   }
   // OpenAI and Gemini keys, and which AI Tovi uses (the editor's Settings has the same controls).
   if (req.method === 'POST' && req.url === '/api/ai-key') {
-    let body = '';
-    for await (const c of req) body += c;
-    const { provider, key: raw } = JSON.parse(body || '{}');
+    const body = await readJson(req);
+    const { provider, key: raw } = body;
     const key = String(raw || '').trim();
     const AI = { openai: ['OPENAI_API_KEY', 'OpenAI', 'sk-'], gemini: ['GEMINI_API_KEY', 'Gemini', 'AIza'] }[provider];
     if (!AI) return send(res, 400, { error: 'Unknown AI.' });
@@ -95,9 +110,8 @@ http.createServer(async (req, res) => {
     return send(res, 200, { ok: true });
   }
   if (req.method === 'POST' && req.url === '/api/ai-provider') {
-    let body = '';
-    for await (const c of req) body += c;
-    const { provider, model: raw } = JSON.parse(body || '{}');
+    const body = await readJson(req);
+    const { provider, model: raw } = body;
     const model = String(raw || '').trim() || PROVIDERS[provider]?.model;
     if (!PROVIDERS[provider]) return send(res, 400, { error: 'Unknown AI.' });
     if (!/^[\w.:/-]{2,80}$/.test(model)) return send(res, 400, { error: 'That model name does not look right.' });
@@ -106,9 +120,8 @@ http.createServer(async (req, res) => {
     return send(res, 200, { ok: true });
   }
   if (req.method === 'POST' && req.url === '/api/key') {
-    let body = '';
-    for await (const c of req) body += c;
-    const key = String(JSON.parse(body || '{}').key || '').trim();
+    const body = await readJson(req);
+    const key = String(body.key || '').trim();
     if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(key)) return send(res, 400, { error: 'That does not look like an Anthropic key. It starts with sk-ant-.' });
     setEnv('ANTHROPIC_API_KEY', key);
     return send(res, 200, { ok: true });
@@ -116,22 +129,19 @@ http.createServer(async (req, res) => {
   if (req.method === 'GET' && req.url.startsWith('/api/models?')) return send(res, 200, await listModels(new URL(req.url, 'http://x').searchParams.get('provider')));
   if (req.method === 'GET' && req.url === '/api/me') return send(res, 200, { name: readPerson(), login: ghLogin, avatar: ghLogin ? `https://github.com/${ghLogin}.png?size=96` : null });
   if (req.method === 'POST' && req.url === '/api/me') {
-    let body = '';
-    for await (const c of req) body += c;
-    return send(res, 200, { name: savePerson(JSON.parse(body || '{}').name) });
+    const body = await readJson(req);
+    return send(res, 200, { name: savePerson(body.name) });
   }
   if (req.method === 'GET' && req.url === '/api/prefs') return send(res, 200, readPrefs());
   if (req.method === 'POST' && req.url === '/api/prefs') {
-    let body = '';
-    for await (const c of req) body += c;
-    return send(res, 200, savePrefs(JSON.parse(body || '{}')));
+    const body = await readJson(req);
+    return send(res, 200, savePrefs(body));
   }
   if (req.method === 'GET' && req.url === '/api/recent') return send(res, 200, recent());
   // Card menu: rename, show in Finder, remove from the list. Only for projects in the list.
   if (req.method === 'POST' && req.url === '/api/card') {
-    let body = '';
-    for await (const c of req) body += c;
-    const { id, act, name } = JSON.parse(body || '{}');
+    const body = await readJson(req);
+    const { id, act, name } = body;
     if (!recent().some((r) => r.id === id)) return send(res, 404, { error: 'That project isn’t in the list.' });
     const cards = readCards();
     if (act === 'rename') { const n = String(name || '').trim().slice(0, 80); if (n) cards.names[id] = n; else delete cards.names[id]; saveCards(cards); }
@@ -150,9 +160,8 @@ http.createServer(async (req, res) => {
   }
   if (req.method === 'GET' && req.url === '/api/about') return send(res, 200, { version: VERSION, projectsDir: PROJECTS_DIR.replace(process.env.HOME || '', '~') });
   if (req.method === 'POST' && req.url === '/api/open') {
-    let body = '';
-    for await (const c of req) body += c;
-    const { source } = JSON.parse(body || '{}');
+    const body = await readJson(req);
+    const { source } = body;
     if (!source || !String(source).trim()) return send(res, 400, { error: 'Paste a GitHub link or a folder path.' });
     if (job && !job.url && !job.error) return send(res, 409, { error: 'Tovi is already opening a project.' });
     job = { source, step: 'Starting', log: '' };
@@ -160,12 +169,7 @@ http.createServer(async (req, res) => {
     return send(res, 202, { ok: true });
   }
   send(res, 404, { error: 'Not found' });
-}).on('error', (e) => {
-  if (e.code !== 'EADDRINUSE') throw e;
-  console.log(`Tovi is already running at http://localhost:${PORT} (or another app is using port ${PORT}).`);
-  console.log(`To use a different port: KERF_PORT=4200 node bin/kerf-home.mjs`);
-  process.exit(1);
-}).listen(PORT, () => console.log(`Tovi is ready: http://localhost:${PORT}`));
+}
 
 process.on('SIGINT', () => { stopAll(); process.exit(0); });
 process.on('SIGTERM', () => { stopAll(); process.exit(0); });

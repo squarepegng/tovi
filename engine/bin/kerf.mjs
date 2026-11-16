@@ -29,8 +29,9 @@ const server = await vite.createServer({
   ...userConfig,
   configFile: false,
   root: webRoot,
-  // PORT=5180 node bin/kerf.mjs … picks the port (handy when another app already uses 5173).
-  ...(process.env.PORT ? { server: { ...(userConfig.server || {}), port: +process.env.PORT } } : {}),
+  // Only this Mac can reach the app while Tovi is attached (the editor API can change files), even if the app's
+  // own config shares it on the network. PORT=5180 node bin/kerf.mjs … picks the port.
+  server: { ...(userConfig.server || {}), host: 'localhost', ...(process.env.PORT ? { port: +process.env.PORT } : {}) },
   plugins: [kerf(), ...(userConfig.plugins || [])],
 });
 await server.listen();
