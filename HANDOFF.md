@@ -1,9 +1,20 @@
 # Tovi: the complete brief for the next agent
 
 **Read this first, then `CLAUDE.md` (product decisions, design tokens, PRD links), then `CHECKLIST.md` (every feature idea with the founder's decision).**
-Last updated: 2026-11-16 (production-readiness P0 and P1 on branch `kerf/production-readiness`: see `docs/PRODUCTION-*.md`).
+Last updated: 2026-11-19. For the production-readiness work, also read `docs/PRODUCTION-READINESS-AUDIT.md` (what was checked and found), `docs/PRODUCTION-IMPLEMENTATION-REPORT.md` (what was built and how it was verified) and `docs/PRODUCTION-REMAINING-TASKS.md` (what's left, founder actions, backend and payment recommendations).
 
 ---
+
+## 0. Where things stand (one minute)
+
+- **The product works end to end on the founder's Mac.** Open a GitHub repo or folder → edit the running React + Tailwind app by hand or with AI → hand off one pull request with before/after pictures. This was verified on real test repos.
+- **The production-readiness work (P0 safety and P1 readiness) is done but not merged.** It lives on branch `kerf/production-readiness`, which is **local and not pushed** (21 commits on top of `main`). Merging it needs the founder's OK.
+- **Tests:** 86, all passing (`cd engine && npm test`).
+- **Verdict:**
+  - Ready for a **private beta with a handful of hand-picked testers** once that branch is merged, Tovi.app is signed (or testers right-click → Open), and one real hand-off is re-checked.
+  - **Not** ready for a paid beta: there's no server, accounts or billing yet (P2, blocked on two founder decisions).
+  - **Not** ready for a public launch: that also needs the website live (P3) and OpenAI/Gemini verified.
+- **Brand colour changed on 16 Nov 2026:** pink → **lavender taken from the Tovi mascot** (a purple plush, `Tuvi Avatar.png` in the repo root, untracked).
 
 ## 1. What Tovi is
 
@@ -129,7 +140,7 @@ Anything else gets a plain explanation: CRA, Remix, Astro, Gatsby, no Tailwind, 
 | `scripts/build-mac-app.sh` | Builds `dist/Tovi.app` (bundled Node, npm, gh; unsigned) |
 | `src/person.mjs`, `prefs.mjs`, `recent.mjs` | The designer's name, theme preference and recent projects, kept in `~/Kerf/` |
 | `editor/index.html`, `editor.js` (~4,600 lines, plain-JS IIFE, state in `S`), `editor.css` (~1,700 lines; later override blocks are appended at the end) | The entire editor UI |
-| `test/engine.test.mjs` | 55 engine tests |
+| `test/engine.test.mjs`, `safety.test.mjs`, `p1.test.mjs` | 86 tests: editing, safety, P1 features |
 | `scripts/live-check.mjs` | Real edits through the API against a running app |
 
 **Editor API routes** (`/__kerf/…`):
@@ -149,7 +160,7 @@ Every POST from the editor also carries `_page`, so each edit remembers which pa
 ## 6. What the editor does today (all built and working)
 
 **Layout:**
-- No top bar (Paper-style). The left panel header holds the Tovi menu, project and page. The right panel header holds the avatar (with a menu to switch GitHub account), history, zoom and **Hand off** (pink).
+- No top bar (Paper-style). The left panel header holds the Tovi menu, project and page. The right panel header holds the avatar (with a menu to switch GitHub account), history, zoom and **Hand off** (lavender, the brand colour).
 - Screen sizes and Present float at the top centre of the canvas.
 - One minimal bottom toolbar holds the Preview/Edit switch, tools in flyouts, and a pending-changes dot on the history icon.
 - A hidden panel shrinks to a small floating pill.
@@ -176,7 +187,9 @@ Every POST from the editor also carries `_page`, so each edit remembers which pa
 
 **AI:** one chat on the left (⌘K).
 - It works on the selection, or on the whole screen.
-- **Newest:** the context chip has an × to switch to "Whole screen", and "+ Selection" brings it back. This is on branch `kerf/chat-context`, not merged; see section 9.
+- The context chip has an × to switch to "Whole screen", and "+ Selection" brings it back. This is not in `main` yet; see section 9.
+- A one-line note before the first AI use says what's sent to the AI provider.
+- Every AI call is logged locally with its tokens and estimated cost (`~/Kerf/usage.jsonl`). Settings shows this month's total.
 - Proposals show in amber with Apply / Discard. Every AI change is an undoable version.
 - Image attachments (paste, drop or button), and mic dictation (Web Speech API).
 - When unsure, the AI offers "Try instead" or "Choose: a | b | c".
@@ -194,12 +207,28 @@ Every POST from the editor also carries `_page`, so each edit remembers which pa
 
 **Hand off:** see section 5. It was verified for real on `squarepegng/northfold-demo` PR #2 (25-second hand-off; the pictures are visibly different; only the changed file was in the diff).
 
-**Saved sessions:** history, versions and chat survive restarts.
+**Saved sessions:** history, versions and chat survive restarts, and crashes (see section 5).
+
+**Added during the production-readiness work** (branch `kerf/production-readiness`):
+- **Setup check on the start page:** Node, Git, gh, GitHub sign-in, Chrome and disk, fixing what it can.
+- **Projects:**
+  - GitHub sign-in with a one-time code on github.com, then a list of your repositories to pick from.
+  - Tovi asks before opening a repo that isn't yours, and asks which app to open in a monorepo.
+  - Downloads go to a temporary folder first.
+  - Bun projects work, and packages are refreshed when a project's package list changes.
+- **Tovi.app:** a build script (`engine/scripts/build-mac-app.sh`) makes a Mac app with Node, npm and gh bundled. It's unsigned for now.
+- **Guided first edit:** three one-line tips (select, change, hand off), shown once.
+- **Report a problem:** in Help and the editor menu, with error IDs (`TV-XXXXXX`) and secrets removed from logs.
+- **Keyboard:** menus work with the arrow keys and Esc; dialogs trap focus and give it back when they close.
+- **Your data:** the card menu can delete Tovi's copy of a project or forget its history. Both go to the Bin, and both refuse while there are edits that haven't been handed off.
+- **Hand off** can leave out the before/after pictures.
+- **AI keys** (19 Nov): OpenAI and Gemini keys are checked with the provider before saving (a free call), and Settings warns when a saved key has been rejected.
 
 ## 7. AI details (lessons that cost time)
 
 - **Providers:** Claude (default, `claude-opus-5-5`), OpenAI and Gemini are wired in. Tobi chose Claude in Settings.
-  - Gemini returned 400 errors and isn't verified.
+  - Gemini returned 400 errors and isn't verified. **Found on 19 Nov:** the saved Gemini key itself is invalid (Google rejects it, and it isn't the usual `AIza…` shape). The founder needs to paste a fresh key from aistudio.google.com/apikey. Then test Gemini with Tovi's real requests.
+  - OpenAI and Gemini are labelled "not tested yet" in Settings.
   - Decision: Claude only for the private beta; verify OpenAI + Gemini before the public launch.
 - **Structured output:** proposals use the Anthropic SDK's `betaZodOutputFormat` with a Zod `Proposal` schema. **Provider limits:**
   - At most **16 nullable/union fields** in the schema.
@@ -228,7 +257,7 @@ Static and dark, with no build step. It isn't deployed yet.
 
 **#ship section** (2 cells): code changes (before/after element beside its diff), and Hand off to the PR. The Version history card was removed on request.
 
-**Then:** a logo marquee, a values band, an FAQ, an invite form (it only confirms on the page; there's no backend), and the footer.
+**Then:** a logo marquee, a values band, an FAQ, an invite form, and the footer. The form validates the email and posts to the form's `data-endpoint` once one is connected. Until then it says plainly that invites aren't open yet. The hero screenshots still show the old pink UI and need retaking.
 
 **Animation:**
 - The `scene()` helper in `site.js` plays each animation only while it's on screen.
@@ -237,8 +266,14 @@ Static and dark, with no build step. It isn't deployed yet.
 
 ## 9. Branches and PRs right now
 
-- **`main`** has everything up to the merge of PR #10 (`16c840d`): one workspace, design-tool UI, edit styles where they live, AI, before/after pictures. PRs #1–#5 and #10 are merged; #7 was absorbed and #8 closed. **There are no open PRs.**
-- **`kerf/chat-context`** (`459ca11`) is pushed but has no PR yet. It's the "talk to Tovi without a selection" chat chip. Open a PR when Tobi says so.
+- **`main`** has everything up to the merge of PR #10 (`16c840d`). PRs #1–#5 and #10 are merged; #7 was absorbed and #8 closed. **There are no open PRs.**
+- **`kerf/production-readiness`** (local only, **not pushed**) is the branch checked out now. It's built on `kerf/chat-context` and contains:
+  - the chat context chip and the full brief (from `kerf/chat-context`, which is pushed)
+  - the audit
+  - the P0 safety fixes and P1 readiness work
+  - the lavender brand colour and the AI key check
+
+  **Next step:** push it and open one PR into `main`, but only when Tobi says so.
 - Old branches (`kerf/design-ui`, `kerf/edit-anywhere`, `kerf/one-workspace`, `site/landing`) are contained in main. Don't build on them.
 - **Untracked files in the repo root** are Tobi's (`Tuvi Avatar.png`, `files.zip`, `.DS_Store`). Don't commit or delete them.
 
@@ -255,26 +290,70 @@ Static and dark, with no build step. It isn't deployed yet.
 - **Test PRs** go to `squarepegng/northfold-demo` only, and only with Tobi's OK.
 - Stratemark screens past the access code need a sign-in Tovi can't do yet. Never copy sign-in data across.
 
-## 11. What's left: the decided build order
+## 11. What's done and what's left
 
-Tobi accepted all recommendations on 9 Nov 2026 (see `CHECKLIST.md`). **Build in this order. Each needs a go-ahead before starting.**
+**Done from the decided build order:**
+- 1.1 one-step install (setup check, GitHub sign-in, repo picker, Tovi.app build; needs signing)
+- 1.7 Tailwind v4
+- 1.4 Report a problem
+- 1.3 safer PRs
+- 2.7 before/after pictures
+- 2.2 Diagnose
+- 3.1 one chat
+- Next.js Turbopack
+- AI cost tracking (local)
 
-1. **1.1 One-step install.** One download or command that checks and sets up Node, git and the GitHub login. Today a developer has to do this, and it's the biggest blocker for beta testers.
-2. **1.7 Tailwind v4 support.** Most new projects use v4, which is CSS-first (`@theme` in CSS, no config file). Needs a new theme reader and class mapping.
-3. **1.2 Sign in to the tester's app.** A clear "sign in here once" step, so the preview, Diagnose and the PR pictures can reach screens behind a login.
-4. **1.4 Report a problem.** Opt-in error reporting plus a one-click report, so Tobi sees what failed.
-5. **2.1 Match to Figma.** Paste a Figma frame link; Tovi marks every difference from the live screen and fixes them as a PR. The top differentiator.
-6. **2.3 States and real content.** Edit hover, focus, disabled, loading, empty and error states; test with long names, empty lists and big numbers.
+**Founder actions (only Tobi can do these):**
+1. Say whether `kerf/production-readiness` becomes a PR and gets merged. Afterwards, restart Tovi.
+2. OK one test PR on `squarepegng/northfold-demo`, to re-check a real hand-off and the GitHub sign-in → repo list flow.
+3. Get an Apple Developer account ($99/yr) so Tovi.app can be signed and notarised, and an app icon (the mascot is the obvious candidate).
+4. **Decision 1, the hosted backend:** recommended **Supabase** with GitHub sign-in (alternative: Cloudflare Workers + D1).
+5. **Decision 2, the payment provider:** recommended **Paddle** (merchant of record, handles global tax), with **Lemon Squeezy** as the fallback. Stripe via a US company later; Paystack only for naira. Tovi must not create accounts or accept terms on the founder’s behalf.
+6. Domain `usetovi.com` plus a mailbox; review the privacy and terms drafts.
+7. A valid Gemini key and an OpenAI key in Settings, so 1.8 can be verified.
 
-**Before the public launch:** 1.8 verified OpenAI + Gemini, and 2.10 "start from a website link" (parked until after the beta).
+**Still to build, in order:**
+1. **P1 leftovers (small):**
+   - a per-launch secret between Tovi.app and its servers
+   - keys in the macOS Keychain
+   - icon previews served locally
+   - a clean-Mac install test
+   - a real team's Next.js / Tailwind v4 / TypeScript project
+2. **1.2 Sign in to the tester's app:** a "sign in here once" step, so the preview, Diagnose and PR pictures reach screens behind a login. Not started.
+3. **P2 commercial (after decisions 1 and 2):**
+   - accounts (GitHub sign-in, sessions, sign-out)
+   - Free / Pro / Team plans with entitlements: Free is bring your own key, limited projects and basic Diagnose; Pro is Tovi-managed AI with a monthly allowance; Team is shared projects and central billing
+   - checkout, webhooks, renewals, failed payments, cancel, upgrade/downgrade, billing history
+   - an AI proxy that holds Tovi's key and meters each user
+   - usage limits
+   - problem reports sent to the server (opt-in)
+   - a founder admin view: users, active and paying users, revenue, AI spend, failed payments, errors
+4. **P3 launch:**
+   - the website as its own Vercel project (root `website/`), with domain and HTTPS
+   - the invite form connected
+   - cookie-free analytics
+   - privacy and terms pages
+   - Open Graph / Twitter metadata, favicon, robots.txt, sitemap
+   - device and browser checks
+   - Tovi.app download instructions
+   - retaken hero screenshots in lavender
+5. **P4 differentiation:**
+   - 2.1 Match to Figma (the top differentiator)
+   - 2.3 states and real content
+   - visual regression after edits
+   - 2.4 "used in N places"
+   - a design-system consistency audit
+   - richer hand-off summaries
+6. **Before the public launch:** 1.8 verified OpenAI + Gemini, and 2.10 "start from a website link".
+7. **Later:**
+   - 2.5 live preview of AI changes
+   - 2.6 type scale and radius tokens
+   - 2.8 share a link (needs cloud mode)
+   - 3.4 one combined Changes list
+   - **cloud mode**: the repo in Tovi's cloud, plus a web version
+   - Windows app
 
-**Later:**
-- 2.4 "Used in N places"
-- 2.5 live preview of AI changes
-- 2.6 type scale and radius in the design system (colours are done)
-- 2.8 share a link (needs cloud mode)
-- 2.9 first-edit onboarding
-- 3.4 one combined Changes list
+**Product shape (agreed in conversation):** a downloadable Mac app first, then Windows, then a web version once cloud mode exists.
 
 **Decided, don't revisit:**
 - Notes stay their own mode (3.3).
@@ -282,25 +361,22 @@ Tobi accepted all recommendations on 9 Nov 2026 (see `CHECKLIST.md`). **Build in
 - Code stays hidden by default.
 - **Never free positioning:** auto layout is the backbone.
 - Skip Claude-subscription sign-in (1.9).
-
-**Bigger phases after that (from `CLAUDE.md`):**
-- **Cloud mode:** the repo copied into Tovi's cloud, with Vercel preview deployments per PR.
-- Website launch and deploy, the beta invite backend, a light-theme pass, billing (free with your own key, paid with Tovi's AI).
+- Claude only for the private beta.
 
 **Known gaps:**
-- Next.js and Tailwind v4 are tested on samples only (Next 15.5 webpack, Next 16.4 Turbopack, Vite + v4), not on a real team's project yet.
+- Next.js and Tailwind v4 are tested on sample apps only.
 - Font size changes can also change line height, because Tailwind size classes carry one.
 - Fit has a 50% minimum in very narrow windows.
-- Double-click-to-retype text wasn't verified with a real double-click.
-- Diagnose: near-duplicate notes across pages aren't merged yet.
+- Double-click-to-retype wasn't verified with a real double-click.
+- Diagnose doesn't merge near-duplicate notes across pages.
 
-**Open questions for Tobi:** free-plan preview hosting (local vs cloud), beta user sourcing, success targets, whether hover and hidden states are in scope at launch.
+**Open questions for Tobi:** free-plan preview hosting (local vs cloud), where the beta users come from, success targets, whether hover and hidden states are in scope at launch.
 
 ## 12. Design rules in one breath
 
 Full rules are in the `ui-craft` skill and `CLAUDE.md`.
 
-- **Colour:** neutral greys only (equal R, G and B). **Tovi pink is the primary colour**: #FCBDDD in dark, #C2508A in light. Pink buttons are 3D: Hand off and the active tool. Blue #2B66D9 means "what you're touching" on the canvas.
+- **Colour:** neutral greys only (equal R, G and B). **Tovi lavender (from the mascot) is the primary colour**: #B9A2F2 in dark, #7A57D1 in light. Brand buttons are 3D: Hand off and the active tool (`--pkFill`; the old variable names still say "pk"). Blue #2B66D9 means "what you're touching" on the canvas.
 - **Type and icons:** the Mac system font in the app; Geist Mono for code; Lucide icons at 1.25px.
 - **Controls and spacing:** Paper's control style (24px, 6px corners, flat 5% track, raised chosen item). Spacing 4/8/12/16; radii 4/6/10.
 - **Feel:** Framer finish with Figma structure.
