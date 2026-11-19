@@ -350,10 +350,10 @@ Static and dark, with no build step. It isn't deployed yet.
    - 2.6 type scale and radius tokens
    - 2.8 share a link (needs cloud mode)
    - 3.4 one combined Changes list
-   - **cloud mode**: the repo in Tovi's cloud, plus a web version
    - Windows app
+   - **cloud mode** (the repo in Tovi's cloud) and a web version that needs nothing installed: only once there's revenue (see Product shape)
 
-**Product shape (agreed in conversation):** a downloadable Mac app first, then Windows, then a web version once cloud mode exists.
+**Product shape (decided 19 Nov 2026):** two versions, like Wonder: a **download** (the Mac app first, Windows later) and a **web version**. **Both run the user's app and all the work on the user's own computer**, because there's no money for cloud servers yet. The web version is a web page plus a small helper the user installs once (the editor is already a web page served from their computer, so this reuses what's built). No per-user cloud servers, no cloud mode and no in-browser app runtime until there's revenue. A small hosted backend (Supabase) is still fine for sign-in, payments and metering Tovi's AI once paid plans start. A web version that needs nothing installed means cloud servers (roughly 5–20 cents per editing hour, an estimate) or a licensed in-browser runtime; revisit when paying teams ask for "just a link".
 
 **Decided, don't revisit:**
 - Notes stay their own mode (3.3).
@@ -362,6 +362,7 @@ Static and dark, with no build step. It isn't deployed yet.
 - **Never free positioning:** auto layout is the backbone.
 - Skip Claude-subscription sign-in (1.9).
 - Claude only for the private beta.
+- No cloud servers yet: the download and web versions both run on the user's computer (19 Nov 2026).
 
 **Known gaps:**
 - Next.js and Tailwind v4 are tested on sample apps only.
@@ -370,7 +371,7 @@ Static and dark, with no build step. It isn't deployed yet.
 - Double-click-to-retype wasn't verified with a real double-click.
 - Diagnose doesn't merge near-duplicate notes across pages.
 
-**Open questions for Tobi:** free-plan preview hosting (local vs cloud), where the beta users come from, success targets, whether hover and hidden states are in scope at launch.
+**Open questions for Tobi:** where the beta users come from, success targets, whether hover and hidden states are in scope at launch.
 
 ## 12. Design rules in one breath
 

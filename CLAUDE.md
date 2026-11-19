@@ -54,7 +54,7 @@ Rules: before big changes, the AI shows its interpretation in amber for approval
 
 ## Business model
 
-Free when users bring their own AI key; paid when using Tovi's AI. Open question: how preview hosting works on the free plan (user's own machine vs a small cloud allowance).
+Free when users bring their own AI key; paid when using Tovi's AI. Decided 19 Nov 2026: previews run on the user's own computer in both the download and web versions (the web version is a web page plus a small local helper); no cloud servers until there's revenue.
 
 ## Technical approach
 
@@ -113,7 +113,6 @@ A single self-contained HTML file (~80 KB, no build step). It demonstrates the w
 
 ## Open questions (not yet decided)
 
-- Free-plan preview hosting: local machine vs cloud allowance.
 - How many hours a week the founder can put in.
 - Confirm the test project (sample React + Tailwind store built by us).
 - Where to find the 20–50 beta users.

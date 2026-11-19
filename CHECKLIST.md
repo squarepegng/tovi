@@ -62,5 +62,6 @@ When you've decided, tell me which items to keep and which to remove. I'll build
 ## Notes for your decision
 
 - **Decided (9 Nov 2026), all recommendations accepted.** Build order: 1.1 one-step install → 1.7 Tailwind v4 → 1.2 app sign-in → 1.4 report a problem → 2.1 Match to Figma → 2.3 states and real content. Notes stay their own mode (3.3); one Changes list later (3.4); margin stays visible (3.5 removed); code hidden by default (3.6); never free positioning (4.1); skip Claude subscription sign-in for now (1.9). Already decided earlier: 1.8 (Claude for beta, OpenAI + Gemini before launch), 2.10 (later, after beta).
+- **Decided (19 Nov 2026): no cloud servers yet.** Tovi comes as a download (Mac first, then Windows) and a web version, and both run the user's app and all processing on the user's own computer. The web version is a web page plus a small helper installed once. Cloud mode and "nothing installed" web wait for revenue; 2.8 (share a link) waits with them. A small hosted backend (Supabase) is still planned for sign-in and payments.
 - **1.5 and 1.6** are finished and merged into main.
 - **Your call on order:** my recommendation is 2.1 (Match to Figma) first, then 2.3 (states and real content), with 1.1 and 1.3 needed before any tester uses Tovi alone.
