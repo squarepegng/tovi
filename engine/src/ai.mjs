@@ -70,6 +70,25 @@ export async function listModels(provider) {
   modelCache.set(provider, { key, at: Date.now(), value });
   return value;
 }
+// Asks the provider whether a key works before it's saved, with a free call (listing models; no AI is run).
+// ok: true (works), false (the provider rejected it; `error` says so plainly), null (couldn't reach the provider).
+export async function checkKey(provider, key) {
+  const label = PROVIDERS[provider]?.label || 'The provider';
+  let r;
+  try {
+    if (provider === 'openai') r = await fetch('https://api.openai.com/v1/models', { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) });
+    else if (provider === 'gemini') r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(10000) });
+    else if (provider === 'anthropic') r = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(10000) });
+    else return { ok: null };
+  } catch { return { ok: null }; }
+  if (r.ok) return { ok: true };
+  if ([400, 401, 403].includes(r.status)) {
+    const where = { openai: 'platform.openai.com/api-keys', gemini: 'aistudio.google.com/apikey', anthropic: 'console.anthropic.com' }[provider];
+    return { ok: false, error: `${label} says this key isn’t valid. Copy the whole key again from ${where} and paste it here.` };
+  }
+  return { ok: null };
+}
+
 export function aiConfig() {
   const provider = PROVIDERS[envValue('AI_PROVIDER')] ? envValue('AI_PROVIDER') : 'anthropic';
   const model = envValue('AI_MODEL') || PROVIDERS[provider].model;

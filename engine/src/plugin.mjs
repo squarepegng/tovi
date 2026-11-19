@@ -15,7 +15,7 @@ import { logError, logEvent } from './log.mjs';
 const AREA = (r) => (/^\/(ai|diagnose|images\/illustrate)/.test(r) ? 'ai' : r === '/pr' ? 'pr' : /^\/(edit|structure|undo|token|fonts|upload)$/.test(r) ? 'edit' : /^\/(restore|peek|unpeek|version|rename)$/.test(r) ? 'recovery' : /^\/(account|accounts)$/.test(r) ? 'github' : 'editor');
 import { loadTheme } from './tailwind.mjs';
 import { createEditor, KerfError } from './edit.mjs';
-import { propose, diagnose, aiConfig, PROVIDERS, MODELS, listModels } from './ai.mjs';
+import { propose, diagnose, aiConfig, PROVIDERS, MODELS, listModels, checkKey } from './ai.mjs';
 import { createSession } from './session.mjs';
 import { readPerson, savePerson } from './person.mjs';
 import { readPrefs, savePrefs } from './prefs.mjs';
@@ -141,8 +141,10 @@ export async function createKerf(webRoot) {
           if (!pr) return send(400, { error: 'Pick Claude, OpenAI or Gemini.' });
           if (/[^\x21-\x7E]/.test(k)) return send(400, { error: 'That key has letters that only look right (from another alphabet). Copy it again straight from your provider’s key page.' });
           if (!/^\S{20,}$/.test(k)) return send(400, { error: `That does not look like a ${pr.label} key: it should be one long piece of text with no spaces.` });
+          const chk = await checkKey(provider, k);
+          if (chk.ok === false) return send(400, { error: chk.error });
           saveEnv(pr.keyName, k);
-          return send(200, { ok: true });
+          return send(200, { ok: true, checked: chk.ok === true });
         }
         if (route === '/ai-config' && req.method === 'POST') {
           const provider = body?.provider, model = String(body?.model || '').trim();

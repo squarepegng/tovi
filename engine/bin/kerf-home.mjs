@@ -14,7 +14,7 @@ import { checkRequest, readJson } from '../src/guard.mjs';
 import { doctor, installGit, startGithubLogin, githubLoginStatus, cancelGithubLogin, myRepos } from '../src/setup.mjs';
 import { logError, logEvent, buildReport, saveReport } from '../src/log.mjs';
 import { monthUsage } from '../src/usage.mjs';
-import { MODELS, PROVIDERS, listModels } from '../src/ai.mjs';
+import { MODELS, PROVIDERS, listModels, checkKey } from '../src/ai.mjs';
 
 import { readEnvFile, saveEnv as setEnv } from '../src/env.mjs';
 
@@ -99,13 +99,24 @@ http.createServer(async (req, res) => {
 // Loopback only: other computers on the same network can't reach the start page.
 }).listen(PORT, '127.0.0.1', () => console.log(`Tovi is ready: http://localhost:${PORT}`));
 
+const keyChecks = new Map();
 async function route(req, res) {
   if (req.method === 'GET' && req.url === '/') return send(res, 200, PAGE, 'text/html; charset=utf-8');
   if (req.method === 'GET' && req.url === '/api/job') return send(res, 200, job && { ...job, repoRoot: undefined });
   if (req.method === 'GET' && req.url === '/api/key-status') {
     const env = readEnvFile();
     const provider = PROVIDERS[env.match(/^AI_PROVIDER=(\w+)/m)?.[1]] ? env.match(/^AI_PROVIDER=(\w+)/m)[1] : 'anthropic';
-    return send(res, 200, { set: /^ANTHROPIC_API_KEY=sk-ant-\S+/m.test(env), unsplash: /^UNSPLASH_ACCESS_KEY=\S+/m.test(env), openai: /^OPENAI_API_KEY=\S+/m.test(env), gemini: /^GEMINI_API_KEY=\S+/m.test(env), provider, model: env.match(/^AI_MODEL=(\S+)/m)?.[1] || PROVIDERS[provider].model, models: MODELS, labels: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])) });
+    // Saved OpenAI/Gemini keys are checked with the provider (free, cached per key), so a key that stopped
+    // working, or was pasted wrong, says so here instead of failing later in the editor.
+    const bad = {};
+    await Promise.all(['openai', 'gemini'].map(async (p) => {
+      const k = env.match(new RegExp(`^${PROVIDERS[p].keyName}=(\\S+)`, 'm'))?.[1];
+      if (!k) return;
+      if (!keyChecks.has(k)) keyChecks.set(k, await checkKey(p, k));
+      if (keyChecks.get(k).ok === false) bad[p] = true;
+      else if (keyChecks.get(k).ok === null) keyChecks.delete(k);
+    }));
+    return send(res, 200, { bad, set: /^ANTHROPIC_API_KEY=sk-ant-\S+/m.test(env), unsplash: /^UNSPLASH_ACCESS_KEY=\S+/m.test(env), openai: /^OPENAI_API_KEY=\S+/m.test(env), gemini: /^GEMINI_API_KEY=\S+/m.test(env), provider, model: env.match(/^AI_MODEL=(\S+)/m)?.[1] || PROVIDERS[provider].model, models: MODELS, labels: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, v.label])) });
   }
   if (req.method === 'POST' && req.url === '/api/unsplash-key') {
     const body = await readJson(req);
@@ -124,8 +135,10 @@ async function route(req, res) {
     // Only a loose check: providers change their key formats. A wrong key shows up on the first request.
     if (/[^\x21-\x7E]/.test(key)) return send(res, 400, { error: 'That key has letters that only look right (from another alphabet). Copy it again straight from your provider’s key page.' });
     if (!/^\S{20,}$/.test(key)) return send(res, 400, { error: `That does not look like a ${AI[1]} key: it should be one long piece of text with no spaces.` });
+    const chk = await checkKey(provider, key);
+    if (chk.ok === false) return send(res, 400, { error: chk.error });
     setEnv(AI[0], key);
-    return send(res, 200, { ok: true });
+    return send(res, 200, { ok: true, checked: chk.ok === true });
   }
   if (req.method === 'POST' && req.url === '/api/ai-provider') {
     const body = await readJson(req);
@@ -300,7 +313,7 @@ select:focus{border-color:var(--select);box-shadow:0 0 0 3px rgba(var(--hi),.2)}
 .srow form{display:flex;gap:8px;margin-top:10px;width:100%}
 .srow .tx:has(form){flex:1}
 .srow input{height:36px;border-radius:8px}
-.ok{color:var(--ok)}
+.ok{color:var(--ok)}.bad{color:var(--danger)}
 .steps{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .step{padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:14px}
 .step i{display:grid;place-items:center;width:24px;height:24px;margin-bottom:10px;border-radius:50%;background:var(--raised);color:var(--ink);font:600 12px/1 -apple-system,BlinkMacSystemFont,system-ui,Geist,sans-serif;font-style:normal}
@@ -752,7 +765,7 @@ $('nmf').addEventListener('submit',async e=>{e.preventDefault();await fetch('/ap
 addEventListener('hashchange',route);route();
 async function loadKey(){const s=await (await fetch('/api/key-status')).json();
   $('keystat').innerHTML=s.set?'<span class="ok">Saved.</span> Paste a new key to replace it.':'No key yet. Get one at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com</a>.';
-  for(const p of ['openai','gemini']){const el=$('st-'+p);el.innerHTML=s[p]?'<span class="ok">Saved.</span> Paste a new key to replace it.':'No key yet. Get one at <a href="'+el.dataset.url+'" target="_blank" rel="noopener">'+el.dataset.host+'</a>.'}
+  for(const p of ['openai','gemini']){const el=$('st-'+p);el.innerHTML=s[p]&&s.bad&&s.bad[p]?'<span class="bad">Saved, but '+(p==='gemini'?'Google':'OpenAI')+' says this key isn’t valid.</span> Copy the whole key again from <a href="'+el.dataset.url+'" target="_blank" rel="noopener">'+el.dataset.host+'</a> and paste it here.':s[p]?'<span class="ok">Saved.</span> Paste a new key to replace it.':'No key yet. Get one at <a href="'+el.dataset.url+'" target="_blank" rel="noopener">'+el.dataset.host+'</a>.'}
   AI=s;if(!vp)vp=s.provider;renderAI();
   $('ustat').innerHTML=s.unsplash?'<span class="ok">Saved.</span> Photo search is on.':'Not set: photo search is off.';
   $('keyBanner').hidden=s.provider==='anthropic'?!!s.set:!!s[s.provider];}
