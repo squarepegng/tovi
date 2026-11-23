@@ -500,11 +500,21 @@
     const at = coachAt();
     if (at < 0 || S.mode !== 'edit') { el?.remove(); return; }
     if (!el) { el = document.createElement('div'); el.id = 'coach'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
-    // Centred over the toolbar (which is centred over the canvas, not the window), with clear space above it.
-    const bar = $('bar')?.getBoundingClientRect();
-    if (bar?.width) { el.style.left = `${bar.left + bar.width / 2}px`; el.style.bottom = `${innerHeight - bar.top + 10}px`; }
     el.innerHTML = `<span class="cN">${at + 1}/3</span><span>${COACH[at]}</span><button data-act="coachEnd" aria-label="Stop the tips" title="Stop the tips">${ico('x', 12)}</button>`;
+    placeCoach();
   }
+  // Centred over the toolbar (which is centred over the canvas, not the window), with clear space above it.
+  // Measured after the toolbar has drawn, and again whenever the window or the toolbar moves, so it never
+  // keeps a stale spot half off the screen.
+  function placeCoach() {
+    const el = $('coach');
+    const bar = $('bar')?.getBoundingClientRect();
+    if (!el || !bar?.width) return;
+    el.style.left = `${bar.left + bar.width / 2}px`;
+    el.style.bottom = `${innerHeight - bar.top + 10}px`;
+  }
+  addEventListener('resize', placeCoach);
+  document.addEventListener('transitionend', (e) => { if (e.target?.id === 'bar') placeCoach(); });
   const coachEnd = () => { try { localStorage.setItem('kerf.coach', 'done'); } catch {} $('coach')?.remove(); };
   async function select(el) {
     S.srcScope = 'key';
@@ -1965,8 +1975,8 @@
     if (st) st.media = picking() || (S.mode === 'edit' && S.tool === 'annotate') ? 'all' : 'not all';
   }
   function renderAll() {
-    renderCoach();
     renderTop(); renderBar(); renderLeft(); renderPanel(); renderAsk(); renderMarks();
+    renderCoach();
   }
 
   /* ---------- outlines follow the page ---------- */
