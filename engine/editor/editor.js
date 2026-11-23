@@ -3576,7 +3576,7 @@
   });
 
   /* annotations */
-  function shapeSVG(n, i, draft, hl, dy = 0) {
+  function shapeSVG(n, i, draft, hl) {
     // Notes for Tovi are pink (Tovi's colour), never blue: blue means "what you're touching".
     const tovi = n.by === 'tovi', z = S.z || 1;
     const st = `stroke="var(--noteLine)" stroke-width="${1.5 / z}" stroke-dasharray="${5 / z} ${4 / z}" fill="var(--noteArea)"`;
@@ -3587,42 +3587,44 @@
     if (n.shape === 'box') s = `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="6" ${st}/>`;
     else if (n.shape === 'circle') s = `<ellipse cx="${n.x + n.w / 2}" cy="${n.y + n.h / 2}" rx="${n.w / 2}" ry="${n.h / 2}" ${st}/>`;
     else if (n.shape === 'arrow') { const a = Math.atan2(n.y2 - n.y, n.x2 - n.x), L = 12; s = `<path d="M${n.x} ${n.y}L${n.x2} ${n.y2}M${n.x2} ${n.y2}L${n.x2 - L * Math.cos(a - 0.5)} ${n.y2 - L * Math.sin(a - 0.5)}M${n.x2} ${n.y2}L${n.x2 - L * Math.cos(a + 0.5)} ${n.y2 - L * Math.sin(a + 0.5)}" stroke="var(--noteLine)" stroke-width="${1.75 / z}" stroke-linecap="round" fill="none"/>`; }
-    const [bx, by] = o.shape === 'pin' || o.shape === 'arrow' ? [o.x, o.y] : [o.x + o.w, o.y];
-    // The marker, like Figma's Dev Mode annotations: a small dot on the exact spot and a number tag just above and
-    // to the right, so it never covers what it points at. No shadow: a thin halo keeps it readable on any page.
-    // Tovi's own notes are pink; the note you're hovering opens its tag to show what it says.
-    const tag = (num, text) => {
-      const label = text ? `${num} · ${text}` : String(num), w = Math.round(12 + label.length * 6.4);
-      // dy lifts a tag that would sit on another one; a hairline leads from the dot up to it.
-      const lead = dy ? `<path class="nLead" d="M0 -3.5V${-25 + dy + 18}H7"/>` : '';
-      return `<g class="noteTag${tovi ? ' tovi' : ''}${hl ? ' hl' : ''}" transform="translate(${bx} ${by}) scale(${1 / z})">${lead}<circle class="nDot" r="3.5"/><g transform="translate(7 ${-25 + dy})"><rect width="${w}" height="18" rx="6"/><text x="${w / 2}" y="12.5" text-anchor="middle">${esc(label)}</text></g></g>`;
-    };
-    if (i != null) { const t = String(o.title || o.text || '').trim().replace(/\s+/g, ' '); s += tag(i + 1, hl && t ? (t.length > 34 ? t.slice(0, 33) + '…' : t) : ''); }
-    else if (n.shape === 'pin') s += `<g class="noteTag draft" transform="translate(${n.x} ${n.y}) scale(${1 / z})"><circle class="nDot" r="3.5"/></g>`;
+    const [bx, by] = pinAt(o);
+    // The marker, like Figma's comments: the author's picture in a speech-bubble pin whose sharp bottom-left corner
+    // sits exactly on the spot, so the pin never covers what it points at. Hovering it (or its task) opens it into a
+    // preview with who, when and what. Screen-sized at any zoom.
+    // Near the canvas's right edge the pin mirrors (sharp corner bottom-right) and opens to the left instead.
+    const roomL = W ? bx - W.scrollX : 0, roomR = W ? $('ov').clientWidth - roomL : 1e9;
+    const flip = roomR < (PIN_W - 8) / z && roomL > roomR;
+    s += `<g transform="translate(${bx} ${by}) scale(${1 / z})"><foreignObject class="cPinFO" x="${flip ? -PIN_W : 0}" y="-${PIN_BOX}" width="${PIN_W}" height="${PIN_BOX}">${pinHTML(o, i, hl, draft, flip)}</foreignObject></g>`;
     return s;
   }
-  // Tags of notes that sit close together are stacked upwards instead of overlapping (screen pixels, any zoom).
-  // The hovered note is drawn last so its open tag sits on top.
-  const tagLabel = (n, i, hl) => { const t = String(n.title || n.text || '').trim().replace(/\s+/g, ' '); return hl && t ? `${i + 1} · ${t.length > 34 ? t.slice(0, 33) + '…' : t}` : String(i + 1); };
+  // Where a note's pin sits: on the spot for a pin, the tail of an arrow, the top-right corner of a box or circle.
+  const pinAt = (n) => (n.shape === 'pin' ? [n.x, n.y] : n.shape === 'arrow' ? [n.x, n.y] : [n.x + (n.w || 0), n.y]);
+  const PIN_W = 260, PIN_BOX = 140;
+  const ago = (t) => {
+    if (!t) return '';
+    const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? 'Just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
+  };
+  function pinHTML(n, i, hl, draft, flip) {
+    const tovi = n.by === 'tovi';
+    const av = tovi ? `<img src="${TOVI_PIC}" alt="">` : meAvatar();
+    const cls = `cPin${tovi ? ' tovi' : ''}${hl ? ' hl' : ''}${draft ? ' draft' : ''}${flip ? ' flip' : ''}`;
+    if (i == null) return `<div xmlns="http://www.w3.org/1999/xhtml" class="${cls}"><span class="cAv">${av}</span></div>`;
+    const who = tovi ? 'Tovi' : esc(S.me?.name || 'You'), when = ago(n.at);
+    const text = String((tovi ? n.title || n.problem : '') || n.text || '').trim();
+    return `<div xmlns="http://www.w3.org/1999/xhtml" class="${cls}" data-pin="${i + 1}" data-act2="tkOpen" data-i="${i}" role="button" tabindex="-1" aria-label="Task ${i + 1}: ${esc(text)}"><span class="cAv">${av}</span>${hl ? `<span class="cTx"><span class="cMeta"><b>${who}</b><span class="cTime">Task ${i + 1}${when ? ` · ${when}` : ''}</span></span><span class="cBody">${esc(text)}</span></span>` : ''}</div>`;
+  }
+  // The hovered note is drawn last so its open preview sits on top.
   const drawMarks = () => {
-    const z = S.z || 1, placed = [], out = [];
+    const out = [];
     const order = S.notes.map((n, i) => i).sort((a, b) => (S.hlNote === a + 1) - (S.hlNote === b + 1));
-    const dys = {};
-    S.notes.map((n, i) => i).forEach((i) => {
-      const n = S.notes[i], [bx, by] = n.shape === 'pin' || n.shape === 'arrow' ? [n.x, n.y] : [n.x + n.w, n.y];
-      const w = Math.round(12 + tagLabel(n, i, false).length * 6.4), x = bx * z + 7, y0 = by * z - 25;
-      let dy = 0;
-      while (dy > -400 && placed.some((r) => x < r.x + r.w + 2 && x + w + 2 > r.x && y0 + dy < r.y + 20 && y0 + dy + 20 > r.y)) dy -= 22;
-      placed.push({ x, y: y0 + dy, w });
-      dys[i] = dy;
-    });
-    order.forEach((i) => out.push(shapeSVG(S.notes[i], i, false, S.hlNote === i + 1, dys[i])));
+    order.forEach((i) => out.push(shapeSVG(S.notes[i], i, false, S.hlNote === i + 1)));
     $('marksG').innerHTML = out.join('') + (S.noteDraft ? shapeSVG(S.noteDraft, null, true) : '');
   };
   // Hovering a note's answer lights up its mark and the elements it changes.
   document.addEventListener('mouseover', (e) => {
-    const row = e.target.closest?.('.ntRow');
-    if (row || e.target.closest?.('#notesChip')) { const n = row ? +row.dataset.note : null; if (n !== S.hlNote) { S.hlNote = n; drawMarks(); } return; }
+    const row = e.target.closest?.('.ntRow, .cPin[data-pin]');
+    if (row || e.target.closest?.('#notesChip')) { const n = row ? +(row.dataset.note || row.dataset.pin) : null; if (n !== S.hlNote) { S.hlNote = n; drawMarks(); } return; }
     const g = e.target.closest?.('.ng'), n = g ? +g.dataset.ng : null;
     if (n === (S.hlNote ?? null)) return;
     S.hlNote = n;
@@ -3661,21 +3663,23 @@
     const pop = $('notePop');
     pop.hidden = !S.noteDraft;
     if (S.noteDraft && W) {
-      const n = S.noteDraft, ow = $('ov').clientWidth, oh = $('ov').clientHeight;
-      let ax = (n.shape === 'arrow' ? n.x2 : n.x + (n.w || 0)) - W.scrollX + 22 / S.z, ay = (n.shape === 'arrow' ? n.y2 : n.y) - W.scrollY - 22 / S.z;
-      // No room to the right of the mark: put the bar under it (or above it near the bottom), so the mark stays visible.
-      if (ax + 392 / S.z > ow) {
-        const left = (n.shape === 'arrow' ? Math.min(n.x, n.x2) : n.x) - W.scrollX, top = (n.shape === 'arrow' ? Math.min(n.y, n.y2) : n.y) - W.scrollY;
-        const bottom = (n.shape === 'arrow' ? Math.max(n.y, n.y2) : n.y + (n.h || 0)) - W.scrollY;
-        ax = left - 16 / S.z;
-        ay = bottom + 120 / S.z < oh ? bottom + 18 / S.z : top - 112 / S.z;
-      }
-      pop.style.transform = `translate(${Math.min(ow - 392 / S.z, Math.max(12, ax))}px,${Math.min(oh - 120 / S.z, Math.max(12, ay))}px) scale(${1 / S.z})`;
       if (!pop.dataset.open) {
         pop.innerHTML = composer('noteIn', { form: 'note', bar: true, sendIcon: 'task', sendLabel: 'Add to tasks', placeholder: 'Ask for changes' });
         pop.dataset.open = '1';
         setTimeout(() => { $('noteIn')?.focus(); syncKC('noteIn'); }, 0);
       }
+      // Like Figma: the comment box sits just right of the pin, its top level with the pin's top. With no room on
+      // the right it flips to the left of the spot. Always kept inside the canvas, even when the canvas is narrow.
+      const z = S.z || 1, ow = $('ov').clientWidth, oh = $('ov').clientHeight;
+      const [px, py] = pinAt(S.noteDraft), sx = px - W.scrollX, sy = py - W.scrollY;
+      const pw = (pop.offsetWidth || 320) / z, ph = (pop.offsetHeight || 96) / z, gap = 8 / z, pin = 32 / z, edge = 8 / z;
+      // Too narrow for either side: it goes under the spot instead (or above, near the bottom), never over the pin.
+      let x = sx + pin + gap, y = sy - pin;
+      if (x + pw + edge > ow) x = sx - pw - gap;
+      if (x < edge) y = sy + ph + gap + edge < oh ? sy + gap : sy - pin - gap - ph;
+      x = Math.max(edge, Math.min(ow - pw - edge, x));
+      y = Math.max(edge, Math.min(oh - ph - edge, y));
+      pop.style.transform = `translate(${x}px,${y}px) scale(${1 / z})`;
     } else delete pop.dataset.open;
     const res = $('noteRes');
     const m = S.card && S.card.where === 'notes' && !S.card.busy ? S.card : null;
@@ -3821,7 +3825,7 @@
   function addNote() {
     if (!S.noteDraft) return;
     take('noteIn', (v, atts) => {
-      S.notes.push({ ...S.noteDraft, text: v || 'See the attached image.', atts });
+      S.notes.push({ ...S.noteDraft, text: v || 'See the attached image.', atts, at: Date.now() });
       S.noteDraft = null;
       if (S.mode === 'edit' && (S.left !== 'chat' || !S.layersOpen)) { S.left = 'chat'; if (!S.layersOpen) { S.layersOpen = true; renderTop(); setTimeout(applyDevice, 0); } renderLeft(); }
       refreshTasks();
