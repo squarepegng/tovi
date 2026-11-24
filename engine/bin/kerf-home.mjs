@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { openProject, PROJECTS_DIR, projects, stopAll } from '../src/project.mjs';
 import { readRecent, RECENT_FILE } from '../src/recent.mjs';
 import { readPrefs, savePrefs } from '../src/prefs.mjs';
-import { readPerson, savePerson } from '../src/person.mjs';
+import { readPerson, savePerson, readAvatar, saveAvatar, avatarFor } from '../src/person.mjs';
 import { execFile } from 'node:child_process';
 import { checkRequest, readJson } from '../src/guard.mjs';
 import { doctor, installGit, startGithubLogin, githubLoginStatus, cancelGithubLogin, myRepos } from '../src/setup.mjs';
@@ -159,9 +159,10 @@ async function route(req, res) {
   }
   if (req.method === 'GET' && req.url.startsWith('/api/models?')) return send(res, 200, await listModels(new URL(req.url, 'http://x').searchParams.get('provider')));
   if (req.method === 'GET' && req.url === '/api/usage') return send(res, 200, monthUsage());
-  if (req.method === 'GET' && req.url === '/api/me') return send(res, 200, { name: readPerson(), login: ghLogin, avatar: ghLogin ? `https://github.com/${ghLogin}.png?size=96` : null });
+  if (req.method === 'GET' && req.url === '/api/me') return send(res, 200, { name: readPerson(), login: ghLogin, avatar: avatarFor(ghLogin), custom: !!readAvatar() });
   if (req.method === 'POST' && req.url === '/api/me') {
     const body = await readJson(req);
+    if ('avatar' in body) { try { saveAvatar(body.avatar || null); } catch (e) { return send(res, e.status || 400, { error: e.message }); } return send(res, 200, { ok: true }); }
     return send(res, 200, { name: savePerson(body.name) });
   }
   if (req.method === 'GET' && req.url === '/api/prefs') return send(res, 200, readPrefs());
@@ -449,6 +450,7 @@ input:focus,select:focus{border-color:rgba(43,102,217,.75);box-shadow:0 0 0 3px 
 #v-settings .srow .tx b{font-size:13px}
 #v-settings .ctl{flex:0 0 auto;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
 #v-settings .ctl form{display:flex;gap:6px;margin:0;width:auto}
+#v-settings .ctl.avCtl{flex-direction:row;align-items:center;gap:8px}
 #v-settings .ctl input,#v-settings .ctl select,#v-settings form.inl input{flex:none;width:240px;min-width:0;height:32px;padding:0 10px;border-radius:7px;border:1px solid rgba(var(--hi),.07);background-color:rgba(var(--hi),.04);font-size:13px;align-self:auto}
 #v-settings .ctl form input{width:200px}
 #v-settings .ctl select{padding-right:30px;background-position:right 10px center}
@@ -563,7 +565,7 @@ pre.rep{max-height:220px}
     <div class="spane" data-sp="account" role="tabpanel">
       <div><h2>Profile</h2>
         <div class="rows">
-          <div class="srow"><div class="tx"><b>Avatar</b><span class="hint">Your GitHub picture, when this Mac is signed in to GitHub.</span></div><span class="av" id="setAv" style="width:40px;height:40px;font-size:15px"></span></div>
+          <div class="srow"><div class="tx"><b>Profile picture</b><span class="hint" id="avHint">Shown on your comments, notes and changes.</span></div><div class="ctl avCtl"><button class="ghost sm" id="avRm" type="button" hidden>Remove</button><button class="ghost sm" id="avPick" type="button">Change</button><input type="file" id="avFile" accept="image/png,image/jpeg,image/webp" hidden><span class="av" id="setAv" style="width:40px;height:40px;font-size:15px"></span></div></div>
           <div class="srow"><div class="tx"><b>Your name</b><span class="hint">Shown in the sidebar and on the versions and changes you make.</span></div>
             <div class="ctl"><form id="nmf"><input id="nmIn" autocomplete="off" spellcheck="false" aria-label="Your name"></form></div></div>
         </div>
@@ -758,9 +760,13 @@ function askHTML(j){
 }
 $('recent').addEventListener('click',e=>{const m=e.target.closest('[data-more]');if(m){e.stopPropagation();return cardMenu(m.closest('.proj'),m)}const b=e.target.closest('[data-src]');if(!b)return;if(b.dataset.url){location.href=b.dataset.url;return}$('src').value=b.dataset.src;open(b.dataset.src)});
 // You: picture and name at the top of the sidebar; the menu under it.
-async function loadMe(){try{const m=await (await fetch('/api/me')).json();const ini=esc((m.name||'?').trim()[0]||'?').toUpperCase();const av=m.avatar?'<img src="'+esc(m.avatar)+'" alt="" data-i="'+ini+'" onerror="this.replaceWith(this.dataset.i)">':ini;$('meAv').innerHTML=av;$('setAv').innerHTML=av;$('meName').textContent=m.name||'You';$('meWho').textContent=m.login?'Signed in to GitHub as '+m.login:'Not signed in to GitHub';if(document.activeElement!==$('nmIn'))$('nmIn').value=m.name||''}catch{}}
+async function loadMe(){try{const m=await (await fetch('/api/me')).json();const ini=esc((m.name||'?').trim()[0]||'?').toUpperCase();const av=m.avatar?'<img src="'+esc(m.avatar)+'" alt="" data-i="'+ini+'" onerror="this.replaceWith(this.dataset.i)">':ini;$('meAv').innerHTML=av;$('setAv').innerHTML=av;$('meName').textContent=m.name||'You';$('avRm').hidden=!m.custom;$('avHint').textContent=m.custom?'Shown on your comments, notes and changes.':m.login?'Your GitHub picture for now. Change it to use your own.':'Shown on your comments, notes and changes.';$('meWho').textContent=m.login?'Signed in to GitHub as '+m.login:'Not signed in to GitHub';if(document.activeElement!==$('nmIn'))$('nmIn').value=m.name||''}catch{}}
 $('meBtn').addEventListener('click',e=>{const m=$('meMenu'),r=e.currentTarget.getBoundingClientRect();m.hidden=!m.hidden;e.currentTarget.setAttribute('aria-expanded',String(!m.hidden));m.style.left=r.left+'px';m.style.top=(r.bottom+4)+'px'});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#meMenu,#meBtn'))$('meMenu').hidden=true});
+// Profile picture: shrunk to a 192px square here (centre crop), so what's saved stays small.
+$('avPick').addEventListener('click',()=>$('avFile').click());
+$('avFile').addEventListener('change',async()=>{const f=$('avFile').files[0];$('avFile').value='';if(!f)return;try{const img=await createImageBitmap(f);const n=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=192;c.getContext('2d').drawImage(img,(img.width-n)/2,(img.height-n)/2,n,n,0,0,192,192);const r=await fetch('/api/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({avatar:c.toDataURL('image/jpeg',.88)})});if(!r.ok)throw new Error((await r.json()).error);loadMe()}catch(e){$('avHint').textContent=e.message||'That picture couldn’t be used. Try a PNG or JPEG.'}});
+$('avRm').addEventListener('click',async()=>{await fetch('/api/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({avatar:null})});loadMe()});
 $('nmf').addEventListener('submit',async e=>{e.preventDefault();await fetch('/api/me',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('nmIn').value})});loadMe()});
 addEventListener('hashchange',route);route();
 async function loadKey(){const s=await (await fetch('/api/key-status')).json();

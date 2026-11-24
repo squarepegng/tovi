@@ -894,7 +894,9 @@
     $('top').innerHTML = `<button class="logoBtn" data-act="kerfMenu" title="Tovi menu" aria-label="Tovi menu" aria-haspopup="menu">${ico('kerf', 16)}${ico('chev', 10)}</button>
         <span class="crumbs"><span class="proj" title="${esc(p.repo || p.name || '')}">${esc(String(p.name || 'Tovi').split('/').pop())}</span><span class="sep">/</span><button class="pageBtn" data-act="pagesMenu" title="Pages" aria-haspopup="menu">${esc(pageName(S.path))}${ico('chev', 10)}</button></span>
         <button class="icon${S.layersOpen && S.mode === 'edit' ? ' on' : ''}" data-act="layersToggle" title="Side panel: Chat and Layers (⇧\\)" aria-label="Show or hide the side panel" ${S.mode === 'edit' ? '' : 'disabled'}>${ico('sidebar', 16)}</button>`;
-    $('topC').innerHTML = '';
+    // The top bar's centre: screen size (Desktop / Tablet / Phone) and Present, always in reach.
+    $('topC').innerHTML = `<div class="seg devSeg" role="group" aria-label="Screen size">${Object.keys(DEVICES).map((d) => `<button class="${S.device === d ? 'on' : ''}" data-act="device" data-v="${d}" title="${DEV_LABEL[d]} · ${esc(devRange(d))}" aria-label="${DEV_LABEL[d]}" aria-pressed="${S.device === d}">${ico(d, 14)}</button>`).join('')}</div>
+      <button class="icon" data-act="present" title="Present the app" aria-label="Present">${ico('play', 15)}</button>`;
     $('topR').innerHTML = `<button class="meAv" data-act="meMenu" title="${esc(S.me?.name || 'You')}" aria-label="You: ${esc(S.me?.name || 'You')}" aria-haspopup="menu"><span class="meImg">${meAvatar()}</span>${ico('chev', 10)}</button>
         <span class="sp"></span>
         <button class="icon${S.side === 'history' ? ' on' : ''}" data-act="history" title="Version history" aria-label="Version history">${ico('history', 16)}${S.versions.versions.length ? '<i class="badgeDot"></i>' : ''}</button>
@@ -1244,11 +1246,10 @@
       <span class="div"></span>
       <button class="tb" data-act="insertMenu" aria-label="Add element">${ico('plus', 24)}${tip(S.tool === 'select' ? 'Add element' : 'Add element (switches to Select)', 'I')}</button>
       <button class="tb${S.tool === 'annotate' ? ' on' : ''}" data-act="tool" data-v="annotate" aria-label="Mark for Tovi">${ico('markAI', 24)}${tip('Mark for Tovi', 'A')}</button>
+      <button class="tb${S.tool === 'comment' ? ' on' : ''}" data-act="tool" data-v="comment" aria-label="Comment">${ico('comment', 24)}${tip('Comment', 'C')}</button>
       <button class="tb${S.diagnosing ? ' busy' : ''}" data-act="diagnose" aria-label="Diagnose">${ico('diag', 24)}${S.notes.some((x) => x.by === 'tovi') ? '<i class="badgeDot tovi" style="box-shadow:0 0 0 2px var(--raised)"></i>' : ''}${tip(S.diagnosing ? 'Tovi is reviewing…' : 'Diagnose: find what to fix')}</button>
       <span class="div"></span>
-      <button class="tb" data-act="undo" ${S.count ? '' : 'disabled'} aria-label="Undo">${ico('undo', 24)}${tip('Undo', '⌘Z')}</button>
-      <span class="div"></span>
-      <button class="tb" data-act="present" aria-label="Present">${ico('play', 24)}${tip('Present the app')}</button>`;
+      <button class="tb" data-act="undo" ${S.count ? '' : 'disabled'} aria-label="Undo">${ico('undo', 24)}${tip('Undo', '⌘Z')}</button>`;
     const h = $('hint');
     h.hidden = true;
     if (!h.hidden) h.innerHTML = `Click anything to select it. Press <span class="kbd">P</span> to use your app, hold <span class="kbd">⌘</span> to click through, or <span class="kbd">⌘K</span> to ask Tovi.`;
@@ -1992,7 +1993,7 @@
     // Switched on and off through Tovi's own <style> in the app's head, never a class on the app's <html>: React
     // (Next.js) checks <html> when the page loads and reports any attribute it didn't render as an error.
     const st = D?.getElementById('kerf-pick-style');
-    if (st) st.media = picking() || (S.mode === 'edit' && S.tool === 'annotate') ? 'all' : 'not all';
+    if (st) st.media = picking() || (S.mode === 'edit' && (S.tool === 'annotate' || S.tool === 'comment')) ? 'all' : 'not all';
   }
   function renderAll() {
     renderTop(); renderBar(); renderLeft(); renderPanel(); renderAsk(); renderMarks();
@@ -2224,7 +2225,8 @@
       else if (S.card && !S.card.busy && S.card.where !== 'chat') { S.card = null; S.amber = []; renderAll(); }
       else if (S.askOpen) { S.askOpen = false; S.amber = []; renderAsk(); renderBar(); }
       else if (S.changesOpen) { S.changesOpen = false; renderChanges(); }
-      else if (S.tool === 'annotate') setTool('select');
+      else if (S.cmtDraft || S.cmtOpen) { S.cmtDraft = S.cmtOpen = null; renderMarks(); }
+      else if (S.tool === 'annotate' || S.tool === 'comment') setTool('select');
       else if (S.side === 'history') { S.side = 'design'; renderAll(); }
       else if (S.mode === 'edit' && S.multi.length) { S.multi = []; renderPanel(); }
       else if (S.mode === 'edit' && S.sel && !S.sel.page) select(null);
@@ -2240,6 +2242,7 @@
     else if (k === 'p') { if (S.mode === 'preview') setMode('edit'); setTool('interact'); }
     else if (k === 'i' && (!picking() || !S.sel)) startInsert();
     else if (k === 'a' && S.mode === 'edit') setTool(S.tool === 'annotate' ? 'select' : 'annotate');
+    else if (k === 'c' && S.mode === 'edit' && !e.metaKey && !e.ctrlKey) setTool(S.tool === 'comment' ? 'select' : 'comment');
     else if (S.mode === 'edit' && k === 'enter' && S.sel) beginText();
     else return;
     e.preventDefault();
@@ -3643,37 +3646,52 @@
     else if (n.shape === 'circle') s = `<ellipse cx="${n.x + n.w / 2}" cy="${n.y + n.h / 2}" rx="${n.w / 2}" ry="${n.h / 2}" ${st}/>`;
     else if (n.shape === 'arrow') { const a = Math.atan2(n.y2 - n.y, n.x2 - n.x), L = 12; s = `<path d="M${n.x} ${n.y}L${n.x2} ${n.y2}M${n.x2} ${n.y2}L${n.x2 - L * Math.cos(a - 0.5)} ${n.y2 - L * Math.sin(a - 0.5)}M${n.x2} ${n.y2}L${n.x2 - L * Math.cos(a + 0.5)} ${n.y2 - L * Math.sin(a + 0.5)}" stroke="var(--noteLine)" stroke-width="${1.75 / z}" stroke-linecap="round" fill="none"/>`; }
     const [bx, by] = pinAt(o);
-    // The marker, like Figma's comments: the author's picture in a speech-bubble pin whose sharp bottom-left corner
-    // sits exactly on the spot, so the pin never covers what it points at. Hovering it (or its task) opens it into a
-    // preview with who, when and what. Screen-sized at any zoom.
-    // Near the canvas's right edge the pin mirrors (sharp corner bottom-right) and opens to the left instead.
-    const roomL = W ? bx - W.scrollX : 0, roomR = W ? $('ov').clientWidth - roomL : 1e9;
-    const flip = roomR < (PIN_W - 8) / z && roomL > roomR;
-    s += `<g transform="translate(${bx} ${by}) scale(${1 / z})"><foreignObject class="cPinFO" x="${flip ? -PIN_W : 0}" y="-${PIN_BOX}" width="${PIN_W}" height="${PIN_BOX}">${pinHTML(o, i, hl, draft, flip)}</foreignObject></g>`;
+    // Notes for Tovi are numbered circles on the spot (1, 2, 3, like Figma's annotations), matching the task list.
+    // Hovering one (or its task) opens it into a preview with the task and what it says. Screen-sized at any zoom.
+    const num = i != null ? i + 1 : S.notes.length + 1;
+    const text = String((tovi ? o.title || o.problem : '') || o.text || '').trim();
+    const html = `<div xmlns="http://www.w3.org/1999/xhtml" class="cPin num${tovi ? ' tovi' : ''}${hl ? ' hl' : ''}${draft ? ' draft' : ''}"${i != null ? ` data-pin="${num}" data-act2="tkOpen" data-i="${i}" role="button" tabindex="-1" aria-label="Task ${num}: ${esc(text)}"` : ''}><span class="cNum">${num}</span>${hl && i != null ? `<span class="cTx"><span class="cMeta"><b>${tovi ? 'Tovi' : `Task ${num}`}</b><span class="cTime">${ago(o.at)}</span></span><span class="cBody">${esc(text)}</span></span>` : ''}</div>`;
+    s += pinFO(bx, by, html, true);
     return s;
+  }
+  // A pin drawn at a spot on the page, screen-sized at any zoom. center: the spot is the pin's centre (numbered
+  // notes); otherwise its sharp bottom-left corner (comment pins). Near the right edge it opens to the left.
+  function pinFO(bx, by, html, center) {
+    const z = S.z || 1, roomL = W ? bx - W.scrollX : 0, roomR = W ? $('ov').clientWidth - roomL : 1e9;
+    const flip = roomR < (PIN_W - 8) / z && roomL > roomR, c = center ? 12 : 0;
+    if (flip) html = html.replace('class="cPin', 'class="cPin flip');
+    return `<g transform="translate(${bx} ${by}) scale(${1 / z})"><foreignObject class="cPinFO" x="${flip ? -PIN_W + c : -c}" y="${-PIN_BOX + c}" width="${PIN_W}" height="${PIN_BOX}">${html}</foreignObject></g>`;
   }
   // Where a note's pin sits: on the spot for a pin, the tail of an arrow, the top-right corner of a box or circle.
   const pinAt = (n) => (n.shape === 'pin' ? [n.x, n.y] : n.shape === 'arrow' ? [n.x, n.y] : [n.x + (n.w || 0), n.y]);
-  const PIN_W = 260, PIN_BOX = 140;
+  const PIN_W = 260, PIN_BOX = 160;
   const ago = (t) => {
     if (!t) return '';
     const m = Math.round((Date.now() - t) / 60000);
     return m < 1 ? 'Just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
   };
-  function pinHTML(n, i, hl, draft, flip) {
-    const tovi = n.by === 'tovi';
-    const av = tovi ? `<img src="${TOVI_PIC}" alt="">` : meAvatar();
-    const cls = `cPin${tovi ? ' tovi' : ''}${hl ? ' hl' : ''}${draft ? ' draft' : ''}${flip ? ' flip' : ''}`;
-    if (i == null) return `<div xmlns="http://www.w3.org/1999/xhtml" class="${cls}"><span class="cAv">${av}</span></div>`;
-    const who = tovi ? 'Tovi' : esc(S.me?.name || 'You'), when = ago(n.at);
-    const text = String((tovi ? n.title || n.problem : '') || n.text || '').trim();
-    return `<div xmlns="http://www.w3.org/1999/xhtml" class="${cls}" data-pin="${i + 1}" data-act2="tkOpen" data-i="${i}" role="button" tabindex="-1" aria-label="Task ${i + 1}: ${esc(text)}"><span class="cAv">${av}</span>${hl ? `<span class="cTx"><span class="cMeta"><b>${who}</b><span class="cTime">Task ${i + 1}${when ? ` · ${when}` : ''}</span></span><span class="cBody">${esc(text)}</span></span>` : ''}</div>`;
+  /* ---------- comments (for people; notes are for Tovi) ---------- */
+  // A comment is a thread pinned to a spot on one page: who wrote it, when, what, the replies, and whether it's
+  // resolved. Authors are stored with each message, so comments from several people sit side by side.
+  S.comments = [];
+  S.cmtDraft = null; S.cmtOpen = null; S.hlCmt = null;
+  const me = () => ({ name: S.me?.name || 'You', login: S.me?.login || null, avatar: S.me?.avatar || null });
+  // Your own picture is never stored in a comment (it can be large): it's looked up when the comment is shown.
+  const avHTML = (a) => { const ini = esc(String(a?.name || '?').trim()[0] || '?').toUpperCase(); const src = a?.avatar || ((a?.login && a.login === S.me?.login) || a?.name === S.me?.name ? S.me?.avatar : null); return src ? `<img src="${esc(src)}" alt="" data-i="${ini}" onerror="this.replaceWith(this.dataset.i)">` : ini; };
+  const cmtShown = () => (S.mode === 'edit' && S.tool === 'comment' ? S.comments.filter((c) => c.page === (S.path || '/') && (!c.resolved || S.cmtOpen === c.id)) : []);
+  function commentSVG(c) {
+    const hl = S.hlCmt === c.id && S.cmtOpen !== c.id, n = c.replies?.length || 0;
+    const html = `<div xmlns="http://www.w3.org/1999/xhtml" class="cPin cmt${hl ? ' hl' : ''}${S.cmtOpen === c.id ? ' open' : ''}" data-cmt="${esc(c.id)}"><span class="cAv">${avHTML(c.author)}</span>${hl ? `<span class="cTx"><span class="cMeta"><b>${esc(c.author?.name || 'Someone')}</b><span class="cTime">${ago(c.at)}</span></span><span class="cBody">${esc(c.text)}</span>${n ? `<span class="cTime">${n} repl${n === 1 ? 'y' : 'ies'}</span>` : ''}</span>` : ''}</div>`;
+    return pinFO(c.x, c.y, html, false);
   }
   // The hovered note is drawn last so its open preview sits on top.
   const drawMarks = () => {
     const out = [];
     const order = S.notes.map((n, i) => i).sort((a, b) => (S.hlNote === a + 1) - (S.hlNote === b + 1));
     order.forEach((i) => out.push(shapeSVG(S.notes[i], i, false, S.hlNote === i + 1)));
+    const cs = cmtShown().sort((a, b) => (S.hlCmt === a.id) - (S.hlCmt === b.id));
+    cs.forEach((c) => out.push(commentSVG(c)));
+    if (S.cmtDraft) out.push(pinFO(S.cmtDraft.x, S.cmtDraft.y, `<div xmlns="http://www.w3.org/1999/xhtml" class="cPin cmt draft"><span class="cAv">${avHTML(me())}</span></div>`, false));
     $('marksG').innerHTML = out.join('') + (S.noteDraft ? shapeSVG(S.noteDraft, null, true) : '');
   };
   // Hovering a note's answer lights up its mark and the elements it changes.
@@ -3710,7 +3728,8 @@
   }
   function renderMarks() {
     drawMarks();
-    $('annoCap').hidden = S.tool !== 'annotate';
+    $('annoCap').hidden = S.tool !== 'annotate' && S.tool !== 'comment';
+    renderCmtPop();
     const busy = S.card?.busy && S.card.where === 'notes';
     const chip = $('notesChip');
     chip.hidden = S.mode === 'edit' || !tasksShown() || !!S.noteDraft;
@@ -3742,6 +3761,70 @@
     if (!res.hidden) { res.innerHTML = cardShell('notes', 'Tovi · notes', m, () => `${kerfHTML(m, S.chat.indexOf(m))}${replyForm('notes')}`); placeCard(res, 'notes'); }
     else placeCard(res, 'notes', true);
   }
+  // The comment card beside its pin, like Figma's: the thread (each message with its author), a reply box, and
+  // resolve / delete in the header. A new comment gets just the box.
+  function renderCmtPop() {
+    const pop = $('cmtPop');
+    if (!pop) return;
+    const c = S.cmtOpen ? S.comments.find((x) => x.id === S.cmtOpen) : null;
+    pop.hidden = S.tool !== 'comment' || !(S.cmtDraft || c) || !W;
+    if (pop.hidden) { delete pop.dataset.k; return; }
+    const form = (kind, ph) => `<form class="cmtForm" data-cmtform="${kind}" autocomplete="off"><span class="cAvS">${avHTML(me())}</span><textarea id="cmtIn" rows="1" placeholder="${ph}" aria-label="${ph}"></textarea><button class="cmtSend" type="submit" disabled aria-label="Post">${ico('up', 14)}</button></form>`;
+    const k = S.cmtDraft ? 'new' : `t:${c.id}:${c.replies.length}:${c.resolved}`;
+    if (pop.dataset.k !== k) {
+      const mine = (a) => (a?.login && a.login === me().login) || a?.name === me().name;
+      pop.innerHTML = S.cmtDraft ? form('new', 'Add a comment') : `<div class="cmtH"><b>Comment</b><span class="sp"></span>
+          <button class="ib" data-cmtact="resolve" title="${c.resolved ? 'Reopen' : 'Resolve'}" aria-label="${c.resolved ? 'Reopen' : 'Resolve'}">${ico(c.resolved ? 'undo' : 'check')}</button>
+          ${mine(c.author) ? `<button class="ib" data-cmtact="delete" title="Delete thread" aria-label="Delete thread">${ico('trash')}</button>` : ''}
+          <button class="ib" data-cmtact="close" title="Close · Esc" aria-label="Close">${ico('x')}</button></div>
+        <div class="cmtList">${[c, ...c.replies].map((m) => `<div class="cmtMsg"><span class="cAvS">${avHTML(m.author)}</span><div class="cmtB"><div class="cmtMeta"><b>${esc(m.author?.name || 'Someone')}</b><span>${ago(m.at)}</span></div><p>${esc(m.text)}</p></div></div>`).join('')}</div>
+        ${form('reply', 'Reply')}`;
+      pop.dataset.k = k;
+      setTimeout(() => $('cmtIn')?.focus(), 0);
+    }
+    // Just right of the pin, its top level with the pin's top; flips left, or under it when the canvas is narrow.
+    const z = S.z || 1, ow = $('ov').clientWidth, oh = $('ov').clientHeight, at = S.cmtDraft || c;
+    const sx = at.x - W.scrollX, sy = at.y - W.scrollY, pw = (pop.offsetWidth || 300) / z, ph = (pop.offsetHeight || 80) / z, gap = 8 / z, pin = 32 / z, edge = 8 / z;
+    let x = sx + pin + gap, y = sy - pin;
+    if (x + pw + edge > ow) x = sx - pw - gap;
+    if (x < edge) y = sy + ph + gap + edge < oh ? sy + gap : sy - pin - gap - ph;
+    x = Math.max(edge, Math.min(ow - pw - edge, x));
+    y = Math.max(edge, Math.min(oh - ph - edge, y));
+    pop.style.transform = `translate(${x}px,${y}px) scale(${1 / z})`;
+  }
+  let cmtT = null;
+  const saveComments = () => { clearTimeout(cmtT); cmtT = setTimeout(() => api('/comments', { comments: S.comments }).then((r) => { if (Array.isArray(r?.comments)) S.comments = r.comments; }).catch((e) => toast(e.message, '', true)), 200); };
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  document.addEventListener('input', (e) => { if (e.target.id !== 'cmtIn') return; const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; t.form.querySelector('.cmtSend').disabled = !t.value.trim(); });
+  document.addEventListener('keydown', (e) => { if (e.target.id === 'cmtIn' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); } });
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest?.('[data-cmtform]');
+    if (!f) return;
+    e.preventDefault();
+    const text = f.querySelector('textarea').value.trim();
+    if (!text) return;
+    const m = { id: newId(), author: me(), text, at: Date.now() };
+    if (f.dataset.cmtform === 'new' && S.cmtDraft) {
+      const c = { ...m, x: S.cmtDraft.x, y: S.cmtDraft.y, page: S.path || '/', resolved: false, replies: [] };
+      S.comments.push(c); S.cmtDraft = null; S.cmtOpen = c.id;
+    } else {
+      const c = S.comments.find((x) => x.id === S.cmtOpen);
+      if (!c) return;
+      c.replies.push(m);
+    }
+    saveComments(); renderMarks();
+  });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-cmtact]');
+    if (!b) return;
+    const c = S.comments.find((x) => x.id === S.cmtOpen), act = b.dataset.cmtact;
+    if (act === 'close' || !c) { S.cmtOpen = null; renderMarks(); return; }
+    if (act === 'resolve') { c.resolved = !c.resolved; if (c.resolved) S.cmtOpen = null; saveComments(); renderMarks(); return; }
+    // Deleting a whole thread can't be undone: the first click asks, the second deletes.
+    if (act === 'delete' && !b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); b.title = 'Click again to delete this thread'; return; }
+    if (act === 'delete') { const i = S.comments.indexOf(c); S.comments.splice(i, 1); S.cmtOpen = null; saveComments(); renderMarks(); }
+  });
+  api('/comments').then((r) => { S.comments = r.comments || []; renderMarks(); }).catch(() => {});
   function renderAI() {
     renderAsk();
     renderMarks();
@@ -3854,6 +3937,23 @@
   }
   let draw = null;
   const ovPoint = (e) => { const r = $('ov').getBoundingClientRect(); return { x: (e.clientX - r.left) / S.z + W.scrollX, y: (e.clientY - r.top) / S.z + W.scrollY }; };
+  // Comment tool: click a pin to open its thread, anywhere else to start a new comment there.
+  const cmtUnder = (e) => document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest?.('.cPin[data-cmt]')).find(Boolean);
+  $('annoCap').addEventListener('pointerdown', (e) => {
+    if (S.tool !== 'comment' || !W) return;
+    e.preventDefault();
+    const pin = cmtUnder(e);
+    if (pin) { S.cmtOpen = pin.dataset.cmt; S.cmtDraft = null; S.hlCmt = null; }
+    else if (S.cmtDraft || S.cmtOpen) { S.cmtDraft = null; S.cmtOpen = null; }
+    else { S.cmtDraft = ovPoint(e); }
+    renderMarks();
+  });
+  $('annoCap').addEventListener('pointermove', (e) => {
+    if (S.tool !== 'comment') return;
+    const pin = cmtUnder(e), id = pin ? pin.dataset.cmt : null;
+    $('annoCap').style.cursor = pin ? 'pointer' : '';
+    if (id !== S.hlCmt) { S.hlCmt = id; drawMarks(); }
+  });
   $('annoCap').addEventListener('pointerdown', (e) => {
     if (S.tool !== 'annotate' || !W) return;
     e.preventDefault();
@@ -3890,6 +3990,7 @@
     if ((t === 'interact') !== (S.tool === 'interact')) cue(t === 'interact' ? 'interact' : 'edit');
     S.tool = t;
     S.noteDraft = null;
+    if (t !== 'comment') { S.cmtDraft = S.cmtOpen = null; S.hlCmt = null; }
     S.hintSeen = true;
     if (t !== 'select') { S.hover = null; S.pendingInsert = false; pickHint(false); }
     if (t === 'interact') S.pageSel = false;

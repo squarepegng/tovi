@@ -1734,9 +1734,51 @@ aside.side.r{border-left-color:var(--chromeLine)}
 #canvas.bleed{background-image:none;overflow:hidden}
 /* A hidden panel's header joins a slim bar across the top of the canvas (like Figma's), so it pushes the site down
    instead of floating over it. The bar matches the panel headers: same height, colour and hairline. */
-#body:has(.col>aside[hidden]) #stage,body.minUI #stage{padding-top:44px}
-#body:has(.col>aside[hidden]) #stage::before,body.minUI #stage::before{content:'';position:absolute;top:0;left:0;right:0;height:44px;background:var(--chrome);border-bottom:1px solid var(--chromeLine);z-index:15}
+/* The bar is always there (the top row runs the full width), so opening or closing a panel never moves the site. */
+#stage{padding-top:44px}
+#stage::before{content:'';position:absolute;top:0;left:0;right:0;height:44px;background:var(--chrome);border-bottom:1px solid var(--chromeLine);z-index:15}
 .col:has(>aside[hidden])>.phd,body.minUI .col>.phd,#kerf .col:has(>aside[hidden])>#top,body.minUI #kerf .col>#top,
 :root[data-theme="light"] .col:has(>aside[hidden])>.phd,:root[data-theme="light"] #kerf .col:has(>aside[hidden])>#top{top:0;height:44px;padding:0 8px;border-radius:0;background:transparent;box-shadow:none}
 .col.l:has(>aside[hidden])>.phd,body.minUI .col.l>.phd,#kerf .col.l:has(>aside[hidden])>#top,body.minUI #kerf .col.l>#top{left:0}
 .col.r:has(>aside[hidden])>.phd,body.minUI .col.r>.phd{right:0}
+/* Presenting hides Tovi's chrome, the bar included. */
+#kerf:has(#canvas.present) #stage{padding-top:0}
+#kerf:has(#canvas.present) #stage::before{display:none}
+/* Notes for Tovi: numbered circles on the spot (1, 2, 3), lavender like Tovi. Hovering opens a white preview card
+   with the number still on the spot. */
+.cPin.num{left:-0px;padding:0;background:transparent;box-shadow:none;border-radius:16px}
+.cPin.num .cNum{flex:0 0 auto;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:#B9A2F2;color:#150F22;font:600 12px/1 var(--ui);font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px #FFFFFF,0 1px 2px rgba(0,0,0,.2),0 4px 10px rgba(0,0,0,.22)}
+.cPin.num.hl{left:-6px;bottom:-6px;padding:6px 12px 10px 6px;background:#FFFFFF;box-shadow:0 0 0 .5px rgba(0,0,0,.16),0 1px 2px rgba(0,0,0,.14),0 4px 12px rgba(0,0,0,.18)}
+.cPin.num.hl.flip{left:auto;right:-6px}
+.cPin.num.draft{box-shadow:none}
+.cPin.num.draft .cNum{box-shadow:0 0 0 2px #FFFFFF,0 0 0 3.5px #B9A2F2,0 4px 10px rgba(0,0,0,.22)}
+.cPin.num.flip{border-radius:16px}
+.cPin.num .cTx{padding-top:3px}
+/* Comments: the author's picture in Figma's speech-bubble pin; the open one gets the selection ring. */
+.cPin.cmt.open{box-shadow:0 0 0 2px var(--sel),0 4px 12px rgba(0,0,0,.18)}
+.cPin.cmt.draft{box-shadow:0 0 0 2px var(--sel),0 4px 12px rgba(0,0,0,.18)}
+/* The comment card: thread, reply box, resolve / delete. */
+.cmtPop{width:300px;padding:0;gap:0}
+.cmtH{display:flex;align-items:center;gap:2px;height:40px;padding:0 6px 0 14px;border-bottom:1px solid var(--line)}
+.cmtH b{font-weight:600;font-size:12px}
+.cmtH .sp{flex:1}
+.cmtH .ib.sure{color:var(--danger);background:rgba(240,106,95,.12)}
+.cmtList{display:flex;flex-direction:column;gap:14px;max-height:280px;overflow:auto;padding:14px}
+.cmtMsg{display:flex;gap:10px;min-width:0}
+.cAvS{flex:0 0 auto;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;overflow:hidden;background:#B9A2F2;color:#150F22;font:600 11px/1 var(--ui)}
+.cAvS img{width:100%;height:100%;object-fit:cover}
+.cmtB{min-width:0;display:flex;flex-direction:column;gap:2px}
+.cmtMeta{display:flex;align-items:baseline;gap:6px}
+.cmtMeta b{font-weight:600;font-size:12px}
+.cmtMeta span{color:var(--ink3);font-size:11px}
+.cmtB p{margin:0;color:var(--ink);font-size:12.5px;line-height:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+.cmtForm{display:flex;align-items:flex-end;gap:8px;padding:10px 10px 10px 12px}
+.cmtList+.cmtForm{border-top:1px solid var(--line)}
+.cmtForm textarea{flex:1;min-width:0;min-height:24px;max-height:160px;padding:3px 2px;border:0;background:transparent;color:var(--ink);font:400 13px/18px var(--ui);resize:none;outline:none}
+.cmtSend{flex:0 0 auto;display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:50%;background:var(--pkFill,#B9A2F2);color:var(--onPink,#150F22);cursor:pointer}
+.cmtSend:disabled{background:var(--raised);color:var(--ink3);cursor:default}
+/* Top bar centre: screen size and Present, flat in the bar (no floating pill). */
+#kerf:not(:has(#canvas.present)) #stage>.topC{display:flex;top:0;height:44px;padding:0;gap:6px;background:transparent;box-shadow:none;border-radius:0;z-index:22}
+.devSeg{display:flex;height:28px;padding:2px;gap:2px}
+.devSeg button{display:grid;place-items:center;width:32px;height:24px;padding:0}
+#stage>.topC .icon{width:28px;height:28px}

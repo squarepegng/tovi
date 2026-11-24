@@ -17,7 +17,7 @@ import { loadTheme } from './tailwind.mjs';
 import { createEditor, KerfError } from './edit.mjs';
 import { propose, diagnose, aiConfig, PROVIDERS, MODELS, listModels, checkKey } from './ai.mjs';
 import { createSession } from './session.mjs';
-import { readPerson, savePerson } from './person.mjs';
+import { readPerson, savePerson, avatarFor } from './person.mjs';
 import { readPrefs, savePrefs } from './prefs.mjs';
 import { createLibrary } from './library.mjs';
 import { listTokens, tokenEdit } from './tokens.mjs';
@@ -110,9 +110,10 @@ export async function createKerf(webRoot) {
         if (req.method === 'GET' && route === '/models') return send(200, await listModels(new URL(req.url, 'http://x').searchParams.get('provider')));
         if (req.method === 'GET' && route === '/prefs') return send(200, readPrefs());
         if (req.method === 'GET' && route === '/accounts') return send(200, await ghAccounts());
-        if (req.method === 'GET' && route === '/person') return send(200, { name: readPerson(webRoot), login: ghLogin, avatar: ghLogin ? `https://github.com/${ghLogin}.png?size=96` : null });
+        if (req.method === 'GET' && route === '/person') return send(200, { name: readPerson(webRoot), login: ghLogin, avatar: avatarFor(ghLogin) });
         if (req.method === 'GET' && route === '/versions') return send(200, session.list());
         if (req.method === 'GET' && route === '/chat') return send(200, session.chat());
+        if (req.method === 'GET' && route === '/comments') return send(200, { comments: session.comments() });
         // Which AI keys are saved (never the keys themselves), the chosen AI and its model.
         if (req.method === 'GET' && route === '/keys') {
           const c = aiConfig();
@@ -156,6 +157,7 @@ export async function createKerf(webRoot) {
           return send(200, { ok: true });
         }
         if (route === '/chat') { session.setChat(body); return send(200, { ok: true }); }
+        if (route === '/comments') return send(200, { comments: session.setComments(body.comments) });
         // A small picture of the app for its card on Tovi's start page (kept in .kerf/, never committed).
         if (route === '/thumb') {
           const d = String(body?.data || '');
@@ -182,7 +184,7 @@ export async function createKerf(webRoot) {
           const err = await new Promise((ok) => execFile('gh', ['auth', 'switch', '-h', 'github.com', '-u', login], { timeout: 10000 }, ok));
           if (err) return send(500, { error: 'GitHub couldn’t switch accounts.' });
           await readLogin();
-          return send(200, { name: readPerson(webRoot), login: ghLogin, avatar: ghLogin ? `https://github.com/${ghLogin}.png?size=96` : null });
+          return send(200, { name: readPerson(webRoot), login: ghLogin, avatar: avatarFor(ghLogin) });
         }
         // Add a Google Font to the project (one undoable change across index.html and tailwind.config).
         if (route === '/fonts') {

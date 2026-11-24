@@ -11,10 +11,22 @@ import { parseCode } from './ast.mjs';
 import { chromePath, realShots } from './shots.mjs';
 import { changedPages, contentBefore, pushShots, shotUrl, shotsMarkdown } from './prshots.mjs';
 
+// Only what a comment needs, with sane sizes: anything else sent is dropped.
+const str = (v, n) => String(v ?? '').slice(0, n);
+const who = (a) => ({ name: str(a?.name || 'Someone', 60), login: a?.login ? str(a.login, 60) : null, avatar: typeof a?.avatar === 'string' && a.avatar.length < 500 && /^https:\/\//.test(a.avatar) ? a.avatar : null });
+const msg = (m) => ({ id: str(m?.id, 40), author: who(m?.author), text: str(m?.text, 5000), at: Number(m?.at) || Date.now() });
+export function cleanComments(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 500).filter((c) => c && String(c.text || '').trim() && Number.isFinite(+c.x) && Number.isFinite(+c.y))
+    .map((c) => ({ ...msg(c), x: +c.x, y: +c.y, page: str(c.page || '/', 200), resolved: !!c.resolved, replies: (Array.isArray(c.replies) ? c.replies : []).slice(0, 200).filter((r) => String(r?.text || '').trim()).map(msg) }));
+}
+
 export function createSession(webRoot, editor) {
   const versions = []; // { n, at, from, to } — indices into editor.history
   let peek = null; // { n, current: Map(file → content) }
   let chat = { messages: [], notes: [] };
+  // Comments are for people (notes are for Tovi): threads pinned to a spot on a page, each message with its author.
+  let comments = [];
   // The project's design direction: a preset feel, a description and up to 3 reference images.
   let direction = null;
   // What has been handed off: how many history entries are in a pull request, and each kerf/ branch's base.
@@ -34,7 +46,7 @@ export function createSession(webRoot, editor) {
     const tmp = `${FILE}.tmp-${process.pid}`;
     try {
       fs.mkdirSync(DIR, { recursive: true });
-      const data = JSON.stringify({ v: 1, history: editor.history, versions, chat, direction, handoff, peek: peek ? { n: peek.n, current: [...peek.current] } : null, pending: pending ? [...pending] : null });
+      const data = JSON.stringify({ v: 1, history: editor.history, versions, chat, comments, direction, handoff, peek: peek ? { n: peek.n, current: [...peek.current] } : null, pending: pending ? [...pending] : null });
       const fd = fs.openSync(tmp, 'w', 0o600);
       try { fs.writeSync(fd, data); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
       if (fs.existsSync(FILE)) fs.renameSync(FILE, BAK);
@@ -68,6 +80,7 @@ export function createSession(webRoot, editor) {
     editor.history.push(...(d.history || []));
     versions.push(...(d.versions || []).filter((v) => v.to <= editor.history.length));
     chat = d.chat || chat;
+    comments = Array.isArray(d.comments) ? d.comments : [];
     direction = d.direction || null;
     handoff = { sent: 0, bases: {}, ...(d.handoff || {}) };
     save();
@@ -420,5 +433,5 @@ export function createSession(webRoot, editor) {
     save();
     return direction;
   };
-  return { busy: () => busy, saveError: () => saveError, loadProblem: () => loadProblem, save, direction: () => direction, setDirection, chat: () => chat, setChat: (c) => { chat = { messages: (c.messages || []).slice(-200), notes: c.notes || [] }; save(); }, snapshot, rename, list, restore, peekBefore, unpeek: () => { unpeekNow(); return list(); }, isPeeking: () => !!peek, repoInfo, pullRequest };
+  return { busy: () => busy, saveError: () => saveError, loadProblem: () => loadProblem, save, direction: () => direction, setDirection, comments: () => comments, setComments: (list) => { comments = cleanComments(list); save(); return comments; }, chat: () => chat, setChat: (c) => { chat = { messages: (c.messages || []).slice(-200), notes: c.notes || [] }; save(); }, snapshot, rename, list, restore, peekBefore, unpeek: () => { unpeekNow(); return list(); }, isPeeking: () => !!peek, repoInfo, pullRequest };
 }
