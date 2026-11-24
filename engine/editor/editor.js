@@ -1092,7 +1092,6 @@
       <button class="icon" data-act="present" title="Present the app" aria-label="Present">${ico('play', 15)}</button>`;
     $('topR').innerHTML = `<button class="meAv" data-act="meMenu" title="${esc(S.me?.name || 'You')}" aria-label="You: ${esc(S.me?.name || 'You')}" aria-haspopup="menu"><span class="meImg">${meAvatar()}</span>${ico('chev', 10)}</button>
         <span class="sp"></span>
-        <button class="icon${S.tool === 'comment' ? ' on' : ''}" data-act="tool" data-v="comment" title="Comments · C" aria-label="Comments" aria-pressed="${S.tool === 'comment'}">${ico('comment', 15)}</button>
         <button class="icon${S.side === 'history' ? ' on' : ''}" data-act="history" title="Version history" aria-label="Version history">${ico('history', 16)}${S.versions.versions.length ? '<i class="badgeDot"></i>' : ''}</button>
         <button class="zpct" data-act="zoomMenu" title="Zoom" aria-haspopup="menu">${Math.round(S.z * 100)}%${ico('chev', 10)}</button>
         <button class="primary" data-act="pr" ${total ? '' : 'disabled'} title="Send your changes to developers as one pull request">Hand off${n ? `<span class="count">${n}</span>` : ''}</button>`;
@@ -1446,6 +1445,8 @@
       </div>
       <span class="div"></span>
       <button class="tb" data-act="insertMenu" aria-label="Add element">${ico('plus', 24)}${tip(S.tool === 'select' ? 'Add element' : 'Add element (switches to Select)', 'I')}</button>
+      <button class="tb${S.tool === 'comment' ? ' on' : ''}" data-act="tool" data-v="comment" aria-label="Comment">${ico('comment', 21)}${tip('Comment', 'C')}</button>
+      <span class="div"></span>
       <button class="tb${S.tool === 'annotate' ? ' on' : ''}" data-act="tool" data-v="annotate" aria-label="Mark for Tovi">${ico('markAI', 24)}${tip('Mark for Tovi', 'A')}</button>
       <button class="tb${S.diagnosing ? ' busy' : ''}" data-act="diagnose" aria-label="Diagnose">${ico('diag', 24)}${S.notes.some((x) => x.by === 'tovi') ? '<i class="badgeDot tovi" style="box-shadow:0 0 0 2px var(--raised)"></i>' : ''}${tip(S.diagnosing ? 'Tovi is reviewing…' : 'Diagnose: find what to fix')}</button>
       <span class="div"></span>
