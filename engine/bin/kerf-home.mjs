@@ -615,6 +615,7 @@ pre.rep{max-height:220px}
       <div><h2>Credits</h2>
         <div class="rows">
           <div class="srow"><div class="tx"><b>Slop guide</b><span class="hint">How Tovi spots and fixes generic, AI-made design is adapted from unslop by Damir Sokolovsky, licensed CC BY 4.0.</span></div><div class="ctl"><a class="btn sm soft" href="https://github.com/heydamir/unslop" target="_blank" rel="noopener">unslop</a></div></div>
+          <div class="srow"><div class="tx"><b>Review method and craft rules</b><span class="hint">Partly drawn from Impeccable by Paul Bakaus, licensed Apache-2.0, and from research on leading products.</span></div><div class="ctl"><a class="btn sm soft" href="https://github.com/pbakaus/impeccable" target="_blank" rel="noopener">Impeccable</a></div></div>
         </div>
       </div>
     </div>

@@ -650,6 +650,7 @@ Look at the screenshot, the close-up if given, and the element list (each elemen
 - App UI parts: buttons, inputs, menus, tabs, chips or table rows of the same kind with different heights, radii or paddings; inner radii that don't sit inside their outer corners; heavy shadows on menus or cards; tables with vertical lines or crowded rows; numbers not right-aligned in tables.
 - Generic template look (AI slop): go through every group in the slop guide below (surfaces and colour, type, icons, spacing, copy, components, heroes, visuals, motion) and its checklist, including the template check. Name each sign plainly, with where it lives, and give the guide's fix in this project's tokens. Copy signs are reported; their text is rewritten only when the designer asks.
 Rules:
+- severity follows the craft standards' review method: high = P0 or P1, medium = P2, low = P3.
 - Report at most 8 findings, most important first. Fewer is better than weak ones: only real problems you can see in the screenshot or the classes. Never invent; if the screen is in good shape, say so with few or no findings.
 - One finding per issue: when the same problem repeats (three cards, five greys), make it one finding listing every element id it covers.
 - locs must be ids from the element list, pointing at the exact elements to change.
