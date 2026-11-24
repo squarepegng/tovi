@@ -2256,7 +2256,8 @@
   const workClear = () => { S.working = S.working.filter((w) => w.state !== 'look' && w.state !== 'scan'); };
   function workDone(locs) { const now = Date.now(); for (const w of S.working) if (!locs || locs.includes(w.loc)) { w.state = 'done'; w.t = now; } }
   // Elements in scope for a request: the selection (and anything selected with it), or the visible sections.
-  const scopeLocs = () => (S.sel ? uniq([S.sel.el, ...(S.multi || []).map((x) => x.el || x)].map(locOfEl)) : pageBlocks().filter(onScreen).map(locOfEl)).filter(Boolean).slice(0, 12);
+  // The whole page selected (nothing picked) means the visible sections, like no selection.
+  const scopeLocs = () => (S.sel && !S.sel.page ? [...new Set([S.sel.el, ...(S.multi || []).map((x) => x.el || x)].map(locOfEl).filter(Boolean))] : pageBlocks().filter(onScreen).map(locOfEl)).filter(Boolean).slice(0, 12);
   function drawWork() {
     let host = $('work');
     if (!host) { host = document.createElement('div'); host.id = 'work'; $('ov').appendChild(host); }
@@ -3072,7 +3073,7 @@
   // fixes the rest through Tasks, as one undoable batch.
   async function runDiagnose(scope) {
     if (S.diagnosing || S.card?.busy || !D) return;
-    const targets = scope === 'selection' && S.sel ? selectionTargets() : visibleTargets();
+    const targets = scope === 'selection' && S.sel && !S.sel.page ? selectionTargets() : visibleTargets();
     if (!targets.length) { toast('Nothing on screen to review yet.', '', true); return; }
     S.diagnosing = true;
     renderBar();
@@ -3460,7 +3461,7 @@
     m.took = Math.max(1, Math.round((Date.now() - m.started) / 1000));
     renderAI();
     // Tasks: Apply means apply. Every change is undoable, and the answer has its own Undo.
-    if (autoApply && m.status === 'pending' && chosen(m).length) await decide(m, 'apply');
+    if (autoApply && m.proposal && m.status === 'pending' && chosen(m).length) await decide(m, 'apply');
     workClear();
     saveChat();
     // Tovi checks its own work like a designer stepping back: after a look-and-feel change it screenshots the
@@ -3481,7 +3482,7 @@
       ? `Check the result${round > 1 ? ' once more' : ''}. The designer asked Tovi to fix these notes:\n${list}\nYou applied: ${applied}. The screenshot shows the whole page now. Go through the notes one by one and check on screen that each is really fixed, fully and everywhere it applies, not just in one place. Then look at those same areas for anything still conspicuous, or anything these changes made worse. Fix all of it now with edits. In the message, give a short verdict for each note (e.g. "1 fixed. 2 two labels were still grey, fixed now."). Return no edits only if every note is fully fixed and the areas look right, and then say why.`
       : `${round > 1 ? 'Final check' : 'Second look'}. The designer asked: "${request}". You${round > 1 ? ' have now' : ' already'} applied: ${applied}. The screenshots now show the result. Step back and judge the whole selection the way a demanding design lead at a top product company would in a design review, using the designer moves for this kind of request. Common misses to check: buttons or controls left at their old size or weight when the request is about feel ("premium", "modern"); items that should line up but don't, or alignment faked with fixed margins; spacing between groups not clearly larger than spacing inside a group; secondary text not quiet enough, or the focal point not strong enough; siblings with the same role styled differently (sizes, weights, radii, colours); nested or fussy frames; anything your earlier passes made worse. Fix every miss you find with edits. Return no edits only if it would pass that review as it is, and then say in one short sentence why it works.`;
     const own = notes ? uniq(notes.flatMap((n) => (n.locs || []).map(elOf).filter(Boolean).flatMap((el) => targetsOf(el)))) : [];
-    const targets = uniq([...own, ...(S.sel && !notes ? selectionTargets() : visibleTargets())]).slice(0, 80);
+    const targets = uniq([...own, ...(S.sel && !S.sel.page && !notes ? selectionTargets() : visibleTargets())]).slice(0, 80);
     await runAI(request, targets, 'chat', null, true, [], true, { review: ask, round, notes, full });
   }
   const isLookAndFeel = (t) => /premium|polish|better|clean|modern|nice|improv|refin|elegant|beautif|pop|feel|look|tidy|balance|hierarch|design|luxur|minimal|professional|fresh|sleek|ugly|messy|cluttered/i.test(t) && !/\d\s*(px|%|pt)?\b/.test(t);
