@@ -3605,11 +3605,21 @@
     const head = m.applying ? `Applying ${n} change${n === 1 ? '' : 's'}…` : m.status === 'applied' ? `Applied ${m.appliedN ?? n} of ${p.edits.length}` : `${p.edits.length} proposed change${p.edits.length === 1 ? '' : 's'}`;
     return `<div class="prop${byNote ? ' byNote' : ''}">${stepsHTML(m)}${badge ? `<span class="badge">${badge}</span>` : ''}${p.ask ? askHTML(m, i) : `<p class="kText">${esc(cleanMsg(p.message))}</p>`}${p.alt && !p.ask ? `<button class="kAlt${m.altUsed ? ' used' : ''}" data-act2="altRun" data-i="${i}"${m.altUsed ? ' disabled' : ''}><span>Try instead</span><b>${esc(p.alt.label)}</b>${ico('chevR', 10)}</button>` : ''}
       ${m.talk?.length ? `<div class="talk">${m.talk.map((t) => `<div>${avatar(agentNamed(t.agent))}<b>${esc(t.agent)}</b><span>${esc(t.text)}</span></div>`).join('')}</div>` : ''}
-      ${byNote ? `<div class="ngs">${notesHTML(m, i)}</div>` : toks.length ? `<div class="edits sys"><div class="edH">${ico('comp', 12)}Design system · ${toks.length} colour${toks.length === 1 ? '' : 's'}${m.status === 'pending' && m.where === 'notes' ? `<button class="pvBtn${m.previewing ? ' on' : ''}" data-act2="tokPreview" data-i="${i}">${ico('eye', 12)}${m.previewing ? 'Previewing' : 'Preview'}</button>` : ''}</div>${toks.map(rowFor(m)).join('')}</div>${rest.length ? `<div class="edits"><div class="edH">On this screen · ${rest.length}</div>${rest.map(rowFor(m)).join('')}</div>` : ''}` : p.edits.length ? `<div class="edits"><div class="edH">${m.applying ? '<i class="spin"></i>' : ''}${head}</div>${p.edits.map(rowFor(m)).join('')}</div>` : ''}
+      ${byNote ? `<div class="ngs">${notesHTML(m, i)}</div>` : toks.length ? `${listBox(m, i, 'sys', `${ico('comp', 12)}Design system · ${toks.length} colour${toks.length === 1 ? '' : 's'}`, toks.map(rowFor(m)), ' sys')}${m.status === 'pending' && m.where === 'notes' ? `<button class="pvBtn${m.previewing ? ' on' : ''}" data-act2="tokPreview" data-i="${i}">${ico('eye', 12)}${m.previewing ? 'Previewing' : 'Preview'}</button>` : ''}${rest.length ? listBox(m, i, 'screen', `On this screen · ${rest.length}`, rest.map(rowFor(m))) : ''}` : p.edits.length ? listBox(m, i, 'all', `${m.applying ? '<i class="spin"></i>' : ''}${head}`, p.edits.map(rowFor(m))) : ''}
       ${suggest}${keep}
       ${m.status === 'applied' && !p.mode?.startsWith('explore') ? `<div class="kDone">${status}<button class="ghostBtn sm" data-act2="tryUndo" data-i="${i}">Undo</button></div>` : ''}
       ${(() => { const need = m.status === 'pending' && !m.applying ? p.edits.filter((e) => e.structure?.type === 'imageAsk').length : 0; if (!need) return ''; const kind = p.edits.find((e) => e.structure?.type === 'imageAsk').structure.kind === 'photo' ? 'photo' : 'illustration'; return `<div class="pickBar"><span>${ico('image', 14)}Choose ${need === 1 ? `the ${kind}` : `${need} ${kind}s`} to finish</span><button class="primary applyBtn" data-act2="pickAll" data-i="${i}">Choose ${need === 1 ? kind : `${kind}s`}</button></div>`; })()}
       ${m.status === 'pending' && p.edits.length && !m.applying && !p.edits.some((e) => e.structure?.type === 'imageAsk') ? `<div class="acts${byNote ? ' tkFoot' : ''}">${byNote ? `<span class="tkN">${n} change${n === 1 ? '' : 's'}</span>` : ''}<button class="ghostBtn" data-act2="decide" data-i="${i}" data-v="discard">Discard</button><button class="primary applyBtn" data-act2="decide" data-i="${i}" data-v="apply" ${n ? '' : 'disabled'}>${p.mode === 'explore' ? (n < p.edits.length ? `Try ${n} of ${p.edits.length}` : 'Try this look') : byNote ? 'Apply' : n < p.edits.length ? `Apply ${n} of ${p.edits.length}` : `Apply ${n === 1 ? 'change' : `${n} changes`}`}</button></div>` : m.status === 'applied' && !p.mode?.startsWith('explore') ? '' : status}</div>`;
+  }
+  // A reply's change list folds behind its header ("Applied 11 of 12 ›"). While the changes still wait for you, the
+  // first three show with "Show N more", so you can see what you're approving.
+  function listBox(m, i, key, headHTML, rows, cls = '') {
+    m.open ||= {};
+    const pending = m.status === 'pending' || m.applying;
+    const open = m.open[key] ?? false, peek = 3;
+    const shown = open ? rows : pending ? rows.slice(0, peek) : [];
+    const more = !open && pending && rows.length > peek ? `<button class="edMore" data-act2="edOpen" data-i="${i}" data-v="${key}">Show ${rows.length - peek} more${ico('chev', 10)}</button>` : '';
+    return `<div class="edits${cls}${open || (pending && rows.length) ? '' : ' shut'}"><button class="edH edT" data-act2="edOpen" data-i="${i}" data-v="${key}" aria-expanded="${open}">${headHTML}<span class="edC">${ico(open ? 'chev' : 'chevR', 10)}</span></button>${shown.join('')}${more}</div>`;
   }
   // When a request is wide open, Tovi asks one question with a few directions (press 1–3) instead of guessing.
   function askHTML(m, i) {
@@ -4368,6 +4378,7 @@
       else if (act === 'notesClear') { S.notes = []; S.openTask = []; if (S.card?.where === 'notes') S.card = null; S.amber = []; refreshTasks(); }
       else if (act === 'tasksAll') { S.tasksAll = !S.tasksAll; refreshTasks(); }
       else if (act === 'ngMore') { const m = S.chat[+a.dataset.i]; if (m) { m.allRows = !m.allRows; renderAI(); } }
+      else if (act === 'edOpen') { const m = S.chat[+a.dataset.i]; if (m) { m.open ||= {}; m.open[v] = !m.open[v]; renderChat(); } }
       else if (act === 'tkOpen') { const i = +a.dataset.i; S.openTask = S.openTask.includes(i) ? S.openTask.filter((x) => x !== i) : [...S.openTask, i]; refreshTasks(); }
       else if (act === 'ngOpen') { const m = S.chat[+a.dataset.i], n = +a.dataset.n; if (m) { m.openN = (m.openN || []).includes(n) ? m.openN.filter((x) => x !== n) : [...(m.openN || []), n]; renderAI(); } }
       else if (act === 'notesApply') applyNotes();

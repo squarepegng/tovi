@@ -1887,3 +1887,10 @@ aside.side.r{border-left-color:var(--chromeLine)}
 #stage>.topC .tcBtn>span.tcIc{overflow:visible;max-width:none}
 /* No context: the row above the chat box takes no space. */
 .kcTop:empty{display:none}
+/* A reply's change list folds behind its header; the header is the toggle. */
+.edits .edT{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;text-align:left;cursor:pointer}
+.edits .edT:hover{color:var(--ink)}
+.edits .edC{margin-left:auto;display:grid;place-items:center;color:var(--ink3)}
+.edits.shut .edT{border-bottom:0}
+.edits .edMore{display:flex;align-items:center;gap:6px;width:100%;height:32px;padding:0 12px;border:0;border-top:1px solid rgba(var(--hi),.06);background:transparent;color:var(--ink3);font:500 12px/16px var(--ui);text-align:left;cursor:pointer}
+.edits .edMore:hover{color:var(--ink)}
