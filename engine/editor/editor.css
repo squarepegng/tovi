@@ -1802,3 +1802,39 @@ aside.side.r{border-left-color:var(--chromeLine)}
 .vpH.l,.vpH.r{width:6px;height:40px;cursor:ew-resize}
 .vpH.b{width:48px;height:6px;cursor:ns-resize}
 .vpH[hidden]{display:none}
+/* Page name row: an icon and "Page", like an element's name row. */
+.pgName{display:inline-flex;align-items:center;gap:8px}
+.pgName svg{color:var(--ink2)}
+/* Device mockups, drawn in CSS around the frame: a metal rim in the device's finish, dark glass around the screen,
+   side buttons, and the camera cut-out on top of the app. Scaled with the canvas zoom. */
+#frameBox.mock{border:0;box-shadow:none;z-index:1}
+#devMock,#devTop{position:absolute;transform-origin:50% 50%;pointer-events:none}
+#devMock{z-index:0}
+#devTop{z-index:3}
+#devMock[hidden],#devTop[hidden]{display:none}
+/* Realism: brushed metal catching light from the top left, a dark outer edge and a bright inner bevel; a glossy
+   glass lip between the frame and the black border; antenna bands; buttons shaded like the frame. */
+#devMock .mRim{position:absolute;inset:0;border-radius:var(--mR);background:
+  linear-gradient(160deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,0) 18%,rgba(255,255,255,0) 82%,rgba(255,255,255,.25) 100%),
+  linear-gradient(90deg,color-mix(in srgb,var(--mc) 72%,#000) 0%,color-mix(in srgb,var(--mc) 85%,#fff) 2%,var(--mc) 6%,var(--mc) 94%,color-mix(in srgb,var(--mc) 85%,#fff) 98%,color-mix(in srgb,var(--mc) 72%,#000) 100%);
+  box-shadow:0 0 0 1px rgba(0,0,0,.55),0 50px 100px -20px rgba(0,0,0,.55),0 30px 60px -30px rgba(0,0,0,.6),0 4px 10px rgba(0,0,0,.25),inset 0 0 0 1px rgba(255,255,255,.35),inset 0 0 0 2.5px color-mix(in srgb,var(--mc) 60%,#000)}
+#devMock .mFace{position:absolute;background:var(--mf);box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.10),inset 0 0 0 3px rgba(0,0,0,.6),inset 0 1px 6px rgba(255,255,255,.06)}
+#devMock .mAnt{position:absolute;background:color-mix(in srgb,var(--mc) 55%,#fff);opacity:.55}
+#devMock .mAnt.l,#devMock .mAnt.r{width:4px;height:3px}
+#devMock .mAnt.l{left:0}
+#devMock .mAnt.r{right:0}
+#devMock .mAnt.t,#devMock .mAnt.b{width:3px;height:4px}
+#devMock .mAnt.t{top:0}
+#devMock .mAnt.b{bottom:0}
+#devMock .mBtn{position:absolute;border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--mc) 60%,#000),color-mix(in srgb,var(--mc) 88%,#fff) 45%,var(--mc) 60%,color-mix(in srgb,var(--mc) 70%,#000));box-shadow:0 0 0 .5px rgba(0,0,0,.45)}
+#devMock .mBtn.l{left:-3.5px;width:5px}
+#devMock .mBtn.r{right:-3.5px;width:5px}
+#devMock .mBtn.t{top:-3.5px;height:5px;background:linear-gradient(180deg,color-mix(in srgb,var(--mc) 60%,#000),color-mix(in srgb,var(--mc) 88%,#fff) 45%,var(--mc) 60%,color-mix(in srgb,var(--mc) 70%,#000))}
+#devTop i{position:absolute;left:50%;display:block}
+#devTop .mIsland{width:124px;height:36px;margin-left:-62px;border-radius:18px;background:#000;box-shadow:0 0 0 .5px rgba(255,255,255,.04)}
+#devTop .mLens{position:absolute;right:12px;top:50%;width:11px;height:11px;margin-top:-5.5px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#3a4a7a 0%,#141a2e 45%,#05060a 70%);box-shadow:0 0 0 1.5px #0c0d12,inset 0 0 2px rgba(120,150,255,.35)}
+#devTop .mHole .mLens{right:auto;left:50%;margin-left:-4.5px;width:9px;height:9px;margin-top:-4.5px}
+#devTop .mHole{width:13px;height:13px;margin-left:-6.5px;border-radius:50%;background:#000;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+#devTop .mCam{width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:#1d2230;box-shadow:inset 0 0 0 1.5px #0b0d14}
+#devTop .mSpeaker{width:52px;height:6px;margin-left:-26px;border-radius:3px;background:rgba(0,0,0,.55)}
+#devTop .mHome{width:56px;height:56px;margin-left:-28px;border-radius:50%;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--mc) 70%,#888)}

@@ -871,10 +871,53 @@
   // Preview settings, like Figma's: a kind (desktop or mobile), a viewport preset, and its width and height.
   // Fullscreen (no width) fills the canvas edge to edge. S.device follows the width, for "Desktop only" edits.
   const VIEWPORTS = {
-    desktop: [['full', 'Fullscreen', null, null], ['d1440', 'Desktop', 1440, 900], ['d1280', 'Laptop', 1280, 800], ['d1024', 'Small laptop', 1024, 768], ['t820', 'iPad Air', 820, 1180]],
+    desktop: [['full', 'Fullscreen', null, null], ['d1440', 'Desktop', 1440, 900], ['d1280', 'Laptop', 1280, 800], ['d1024', 'Small laptop', 1024, 768], ['t820', 'Tablet (iPad Air)', 820, 1180]],
     mobile: [['i402', 'iPhone 16 Pro', 402, 874], ['i440', 'iPhone 16 Pro Max', 440, 956], ['i375', 'iPhone SE', 375, 667], ['a412', 'Android', 412, 915]],
   };
   S.vw = null; S.vh = null; S.vKind = 'desktop'; S.vPreset = 'full';
+  // Phone mockups only (tablets and desktop keep a plain frame), drawn here (not images): screen size in CSS px, screen corner radius, bezel, the cut-out, side
+  // buttons (top and length along the body, in px) and each device's real finishes. bt/bb: thicker top and bottom
+  // bezels (iPhone SE). front: the glass around the screen when it isn't black.
+  const MOCKS = {
+    ip16pro: { name: 'iPhone 16 Pro', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: [[150, 30], [205, 60], [280, 60]], rt: [[235, 96], [520, 62]], colors: [['Black Titanium', '#3B3B3D'], ['White Titanium', '#E9E7E1'], ['Natural Titanium', '#BDB5A8'], ['Desert Titanium', '#BFA38C']] },
+    ip16promax: { name: 'iPhone 16 Pro Max', w: 440, h: 956, r: 60, bz: 11, cut: 'island', l: [[160, 32], [220, 64], [300, 64]], rt: [[250, 104], [565, 66]], colors: [['Black Titanium', '#3B3B3D'], ['White Titanium', '#E9E7E1'], ['Natural Titanium', '#BDB5A8'], ['Desert Titanium', '#BFA38C']] },
+    ip16: { name: 'iPhone 16', w: 393, h: 852, r: 53, bz: 12, cut: 'island', l: [[150, 30], [205, 60], [280, 60]], rt: [[235, 96], [515, 60]], colors: [['Black', '#2E2E30'], ['White', '#F1F1EC'], ['Pink', '#F3C3DA'], ['Teal', '#A6D1CC'], ['Ultramarine', '#8C9CEB']] },
+    ipse: { name: 'iPhone SE', w: 375, h: 667, r: 0, bz: 16, bt: 96, bb: 96, R: 58, cut: 'se', l: [[120, 30], [190, 52], [255, 52]], rt: [[190, 70]], colors: [['Midnight', '#1E1F22', '#0B0B0C'], ['Starlight', '#EFEBE3', '#F6F4EF'], ['Red', '#B5182E', '#0B0B0C']] },
+    px9pro: { name: 'Pixel 9 Pro', w: 410, h: 914, r: 46, bz: 10, cut: 'hole', rt: [[205, 58], [295, 112]], colors: [['Obsidian', '#232325'], ['Porcelain', '#E9E3D8'], ['Hazel', '#8D9487'], ['Rose Quartz', '#E7C7C1']] },
+    s24: { name: 'Galaxy S24', w: 360, h: 780, r: 36, bz: 8, cut: 'hole', rt: [[180, 92], [300, 50]], colors: [['Onyx Black', '#29292B'], ['Marble Grey', '#CBCBC9'], ['Cobalt Violet', '#6E628F'], ['Amber Yellow', '#E7D5A3']] },
+  };
+  S.vDev = null; S.vLand = false;
+  S.vColors = (() => { try { return JSON.parse(localStorage.getItem('kerf.vpColors') || '{}'); } catch { return {}; } })();
+  const mockOn = () => S.vKind === 'mobile' && S.vDev && MOCKS[S.vDev];
+  const mockColor = (k) => { const d = MOCKS[k]; return d.colors.find(([n]) => n === S.vColors[k]) || d.colors[0]; };
+  // Body size around the screen, portrait.
+  const mockBox = (d) => { const rim = 4, bt = d.bt ?? d.bz, bb = d.bb ?? d.bz; return { rim, bt, bb, W: d.w + 2 * (d.bz + rim), H: d.h + bt + bb + 2 * rim, R: d.R ?? d.r + d.bz + rim }; };
+  function renderMock(rect) {
+    const c = $('canvas');
+    let back = $('devMock'), front = $('devTop');
+    if (!back) { back = document.createElement('div'); back.id = 'devMock'; back.setAttribute('aria-hidden', 'true'); c.appendChild(back); front = document.createElement('div'); front.id = 'devTop'; front.setAttribute('aria-hidden', 'true'); c.appendChild(front); }
+    const d = rect && mockOn();
+    back.hidden = front.hidden = !d;
+    $('frameBox').classList.toggle('mock', !!d);
+    if (!d) { $('frameBox').style.borderRadius = ''; return; }
+    const b = mockBox(d), [name, col, face] = mockColor(S.vDev), z = rect.z;
+    const cx = rect.left + (rect.w * z) / 2, cy = rect.top + (rect.h * z) / 2;
+    const place = (el) => {
+      Object.assign(el.style, { width: b.W + 'px', height: b.H + 'px', left: cx - b.W / 2 + 'px', top: cy - b.H / 2 + 'px', transform: `scale(${z})${S.vLand ? ' rotate(-90deg)' : ''}` });
+      for (const [k, v] of [['--mc', col], ['--mf', face || '#050505'], ['--mR', b.R + 'px'], ['--rim', b.rim + 'px']]) el.style.setProperty(k, v);
+    };
+    place(back); place(front);
+    const btn = (side, [at, len]) => side === 't' ? `<i class="mBtn t" style="left:${at}px;width:${len}px"></i>` : `<i class="mBtn ${side}" style="top:${at}px;height:${len}px"></i>`;
+    // Antenna bands: the small breaks in a metal frame, near each corner (iPhones and Pixels).
+    const ant = d.cut === 'island' || d.cut === 'hole' ? [[d.bz + 70, 'l'], [d.bz + 70, 'r'], [b.H - d.bz - 74, 'l'], [b.H - d.bz - 74, 'r']].map(([y, side]) => `<i class="mAnt ${side}" style="top:${y}px"></i>`).join('') + `<i class="mAnt t" style="left:${b.W * 0.24}px"></i><i class="mAnt b" style="left:${b.W * 0.7}px"></i>` : '';
+    back.innerHTML = `${(d.l || []).map((x) => btn('l', x)).join('')}${(d.rt || []).map((x) => btn('r', x)).join('')}${(d.tp || []).map((x) => btn('t', x)).join('')}<div class="mRim"></div>${ant}<div class="mFace" style="inset:${b.rim}px;border-radius:${b.R - b.rim}px"></div>`;
+    const sTop = b.rim + b.bt;
+    front.innerHTML = d.cut === 'island' ? `<i class="mIsland" style="top:${sTop + 11}px"><b class="mLens"></b></i>`
+      : d.cut === 'hole' ? `<i class="mHole" style="top:${sTop + 12}px"><b class="mLens"></b></i>`
+      : d.cut === 'cam' ? `<i class="mCam" style="top:${b.rim + d.bz / 2 - 3}px"></i>`
+      : d.cut === 'se' ? `<i class="mSpeaker" style="top:${b.rim + 44}px"></i><i class="mCam" style="top:${b.rim + 42}px;margin-left:-44px"></i><i class="mHome" style="top:${b.H - b.rim - b.bb / 2 - 28}px"></i>` : '';
+    $('frameBox').style.borderRadius = d.r + 'px';
+  }
   S.vResize = (() => { try { return localStorage.getItem('kerf.vpResize') !== 'off'; } catch { return true; } })();
   S.vBg = (() => { try { return localStorage.getItem('kerf.vpBg') || null; } catch { return null; } })();
   // Drag handles on the frame (left and right change the width from the centre, the bottom one the height),
@@ -921,7 +964,15 @@
   });
   document.addEventListener('pointerup', () => { if (!vpDrag) return; vpDrag = null; document.body.classList.remove('resizing'); renderTop(); renderPanel(); });
   const deviceFor = (w) => { const sc = S.theme?.screens || [], tab = sc.find((x) => x.name === 'md')?.min || 768, desk = sc.find((x) => x.name === 'lg')?.min || 1024; return !w || w >= desk ? 'desktop' : w >= tab ? 'tablet' : 'mobile'; };
+  // A device mockup: its screen size (swapped in landscape), its finish, no resize handles.
+  function setDevice(key) {
+    const d = MOCKS[key];
+    if (!d) { S.vDev = null; setViewport('mobile', 'custom', S.vw || 402, S.vh || 874); return; }
+    S.vDev = key;
+    setViewport('mobile', key, S.vLand ? d.h : d.w, S.vLand ? d.w : d.h);
+  }
   function setViewport(kind, preset, w, h) {
+    if (kind !== 'mobile' || !MOCKS[preset]) S.vDev = kind === 'mobile' && MOCKS[preset] ? preset : null;
     S.vKind = kind; S.vPreset = preset;
     S.vw = w ? Math.max(240, Math.min(3840, Math.round(w))) : null;
     S.vh = h ? Math.max(240, Math.min(4000, Math.round(h))) : null;
@@ -954,15 +1005,21 @@
     const fb = $('frameBox'), z = S.z || 1;
     const w = S.vw || Math.round((fb?.offsetWidth || 0)), h = S.vh || Math.round((fb?.offsetHeight || 0));
     const f = document.activeElement?.dataset?.vp;
+    const mob = S.vKind === 'mobile', md = mob && S.vDev && MOCKS[S.vDev];
+    const row = (label, ctl) => `<div class="vpRow"><span>${label}</span>${ctl}</div>`;
+    const sel = (k, opts, curV, aria) => `<label class="inp"><select data-vp="${k}" aria-label="${aria}">${opts.map(([v, n]) => `<option value="${esc(v)}"${v === curV ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>${ico('chev', 12)}</label>`;
+    const bgV = S.vBg || getComputedStyle($('canvas')).backgroundColor;
     pop.innerHTML = `<div class="fpH"><span class="fpT">Preview settings</span><button class="ib fpX" data-act="vpClose" aria-label="Close" title="Close · Esc">${ico('x')}</button></div>
       <div class="vpBody">
         <div class="seg vpSeg" role="group" aria-label="Device">${[['desktop', 'appWin', 'Desktop'], ['mobile', 'mobile', 'Mobile']].map(([k, i, n]) => `<button class="${S.vKind === k ? 'on' : ''}" data-act="vpKind" data-v="${k}" title="${n}" aria-label="${n}" aria-pressed="${S.vKind === k}">${ico(i, 16)}</button>`).join('')}</div>
-        <div class="vpRow"><span>Viewport</span><label class="inp"><select data-vp="preset" aria-label="Viewport">${list.map(([k, n]) => `<option value="${k}"${k === S.vPreset ? ' selected' : ''}>${n}</option>`).join('')}${cur ? '' : '<option value="custom" selected>Custom</option>'}</select>${ico('chev', 12)}</label></div>
-        <div class="vpRow"><span>Width</span><label class="inp"><b class="tg">W</b><input type="text" inputmode="numeric" data-vp="w" value="${w}" aria-label="Width"></label></div>
-        <div class="vpRow"><span>Height</span><label class="inp"><b class="tg">H</b><input type="text" inputmode="numeric" data-vp="h" value="${h}" aria-label="Height"></label></div>
-        ${S.vw ? `<div class="vpRow"><span>Resizable</span><span><button class="switch${S.vResize ? ' on' : ''}" data-act="vpResize" role="switch" aria-checked="${S.vResize}" aria-label="Resizable"><i></i></button></span></div>
-        <div class="vpRow"><span>Orientation</span><div class="seg vpSeg">${[['portrait', 'mobile'], ['landscape', 'tablet']].map(([o, i]) => `<button class="${(o === 'portrait') === ((S.vh || h) >= (S.vw || w)) ? 'on' : ''}" data-act="vpOrient" data-v="${o}" title="${o[0].toUpperCase() + o.slice(1)}" aria-label="${o}">${o === 'landscape' ? `<span class="rot">${ico(i, 16)}</span>` : ico(i, 16)}</button>`).join('')}</div></div>` : ''}
-        <div class="vpRow"><span>Background</span><label class="inp vpBg"><i class="sw" style="background:${esc(S.vBg || getComputedStyle($('canvas')).backgroundColor)}"></i><input type="color" data-vp="bgPick" value="${esc(toHex6(S.vBg || getComputedStyle($('canvas')).backgroundColor))}" aria-label="Pick background colour"><input type="text" data-vp="bg" value="${esc(toHex6(S.vBg || getComputedStyle($('canvas')).backgroundColor).slice(1).toUpperCase())}" aria-label="Background colour" spellcheck="false"></label></div>
+        ${mob ? row('Device', sel('dev', [...Object.entries(MOCKS).map(([k, d]) => [k, d.name]), ['custom', 'Custom size']], S.vDev || 'custom', 'Device'))
+              : row('Viewport', sel('preset', [...list.map(([k, n]) => [k, n]), ...(cur ? [] : [['custom', 'Custom']])], cur ? S.vPreset : 'custom', 'Viewport'))}
+        ${md ? row('Color', sel('color', md.colors.map(([n]) => [n, n]), mockColor(S.vDev)[0], 'Color')) : ''}
+        ${md ? '' : row('Width', `<label class="inp"><b class="tg">W</b><input type="text" inputmode="numeric" data-vp="w" value="${w}" aria-label="Width"></label>`)}
+        ${md ? '' : row('Height', `<label class="inp"><b class="tg">H</b><input type="text" inputmode="numeric" data-vp="h" value="${h}" aria-label="Height"></label>`)}
+        ${S.vw && !md ? row('Resizable', `<span><button class="switch${S.vResize ? ' on' : ''}" data-act="vpResize" role="switch" aria-checked="${S.vResize}" aria-label="Resizable"><i></i></button></span>`) : ''}
+        ${mob ? row('Orientation', `<div class="seg vpSeg">${[['portrait', 'mobile'], ['landscape', 'mobile']].map(([o, i]) => `<button class="${(o === 'landscape') === (md ? S.vLand : (S.vw || w) > (S.vh || h)) ? 'on' : ''}" data-act="vpOrient" data-v="${o}" title="${o[0].toUpperCase() + o.slice(1)}" aria-label="${o}">${o === 'landscape' ? `<span class="rot">${ico(i, 16)}</span>` : ico(i, 16)}</button>`).join('')}</div>`) : ''}
+        ${row('Background', `<label class="inp vpBg"><i class="sw" style="background:${esc(bgV)}"></i><input type="color" data-vp="bgPick" value="${esc(toHex6(bgV))}" aria-label="Pick background colour"><input type="text" data-vp="bg" value="${esc(toHex6(bgV).slice(1).toUpperCase())}" aria-label="Background colour" spellcheck="false"></label>`)}
       </div>`;
     if (f) pop.querySelector(`[data-vp="${f}"]`)?.focus();
     const b = document.querySelector('[data-act="vpPop"]')?.getBoundingClientRect();
@@ -983,6 +1040,8 @@
       if (/^#[0-9a-f]{6}$/i.test(v)) { S.vBg = v; try { localStorage.setItem('kerf.vpBg', v); } catch {} applyDevice(); }
       renderVpPop(); return;
     }
+    if (k === 'dev') { setDevice(e.target.value); return; }
+    if (k === 'color') { S.vColors[S.vDev] = e.target.value; try { localStorage.setItem('kerf.vpColors', JSON.stringify(S.vColors)); } catch {} applyDevice(); renderVpPop(); return; }
     if (k === 'preset') { const p = VIEWPORTS[S.vKind].find(([x]) => x === e.target.value); if (p) setViewport(S.vKind, p[0], p[2], p[3]); return; }
     const n = parseInt(e.target.value, 10);
     if (!Number.isFinite(n)) { renderVpPop(); return; }
@@ -1259,27 +1318,32 @@
     } else {
       // Desktop keeps a desktop width (1024+) by zooming out, but Fit never goes below 50%, so text stays readable.
       // A chosen viewport (Preview settings) has its own width, and a height when one is set: Fit shows all of it.
-      if (S.vw) zFit = Math.min(1, aw / S.vw, S.vh ? ah / S.vh : 1);
+      // A device mockup fits its whole body, not just the screen.
+      const md = mockOn(), mb = md && mockBox(md), bw = md ? (S.vLand ? mb.H : mb.W) : 0, bh = md ? (S.vLand ? mb.W : mb.H) : 0;
+      if (md) zFit = Math.min(1, aw / bw, (ah - 64) / bh); // room for the bottom toolbar
+      else if (S.vw) zFit = Math.min(1, aw / S.vw, S.vh ? ah / S.vh : 1);
       else zFit = S.device === 'desktop' ? Math.max(0.5, Math.min(1, aw / 1024)) : Math.min(1, aw / DEVICES[S.device]);
       w = S.vw || (S.device === 'desktop' ? Math.round(aw / zFit) : DEVICES[S.device]);
       z = S.zoom === 'fit' ? zFit : S.zoom;
       h = S.vh || ah / z;
       left = Math.max(16, (c.clientWidth - w * z) / 2);
+      if (md) { left = Math.max(16 + ((bw - w) / 2) * z, (c.clientWidth - w * z) / 2); top = top0 + ((bh - h) / 2) * z; }
       // +2 for the frame's border, so the app inside is exactly w wide (1024 must count as desktop).
-      Object.assign(fb.style, { width: w + 2 + 'px', height: h + 'px', left: left + 'px', top: top + 'px', transform: `scale(${z})` });
+      Object.assign(fb.style, { width: (md ? w : w + 2) + 'px', height: h + 'px', left: left + 'px', top: top + 'px', transform: `scale(${z})` });
       $('sizer').style.width = (left + w * z + 16) + 'px';
       $('sizer').style.height = '1px';
       $('devLabel').style.left = left + 'px';
     }
     fb.style.setProperty('--iz', 1 / z);
     fb.classList.toggle('dev', S.device !== 'desktop');
-    const full = S.device === 'desktop' && S.zoom === 'fit';
+    const full = S.device === 'desktop' && S.zoom === 'fit' && !S.vw;
     fb.classList.toggle('full', full);
     // Preview is a presentation: no artboard name, no dotted grid.
     c.classList.toggle('present', S.mode === 'preview');
     c.classList.toggle('bleed', full);
     $('devLabel').hidden = true; // Preview settings (top bar) replaced the frame's label
-    placeVpHandles(full ? null : { left, top, w, h, z });
+    placeVpHandles(full || mockOn() ? null : { left, top, w, h, z });
+    renderMock(full ? null : { left, top, w, h, z });
     $('canvas').style.backgroundColor = S.vBg || '';
     $('devLabel').innerHTML = `<button class="devBtn" data-act="deviceMenu" title="Screen size" aria-haspopup="menu">${ico(S.device, 12)}<b>${DEV_LABEL[S.device]}</b>${ico('chev', 10)}</button><span>${w}</span>`;
     const changed = S.z !== z;
@@ -1859,7 +1923,7 @@
       const opts = clsOptions(el), many = !!S.clsScope || (S.simScope === 'all' && !!s.similar?.length && !S.multi.length);
       h += `<div class="selRow"><b class="selName">${esc(labelOf(el))}</b>${opts.length || s.similar?.length ? `<button class="selScope${many ? ' on' : ''}" data-act="clsMenu" title="Which elements this changes" aria-haspopup="menu">${ico('dup', 14)}${ico('chev', 10)}</button>` : ''}</div>`;
     }
-    h += pg ? `<div class="sec head"><p class="scLine">Changes apply to <b>the whole page</b></p></div>` : headIn.trim() ? `<div class="sec head">${headIn}</div>` : '';
+    h += pg ? `<div class="selRow"><b class="selName pgName">${ico('appWin', 14)}Page</b></div>` : headIn.trim() ? `<div class="sec head">${headIn}</div>` : '';
     if (!inf) h += `<div class="sec"><span class="note">Reading code…</span></div>`;
     else if (inf.offline) { h += `<div class="sec"><span class="note">Reconnecting to your app…</span></div>`; clearTimeout(S.infoRetry); S.infoRetry = setTimeout(() => { if (S.sel) loadInfo(); }, 2000); }
     else if (inf.error) h += `<div class="sec"><span class="note warn">${esc(inf.error)}</span></div>`;
@@ -2490,8 +2554,8 @@
       case 'vpPop': toggleVpPop(); break;
       case 'vpClose': toggleVpPop(false); break;
       case 'vpResize': S.vResize = !S.vResize; try { localStorage.setItem('kerf.vpResize', S.vResize ? 'on' : 'off'); } catch {} applyDevice(); renderVpPop(); break;
-      case 'vpOrient': { const port = (S.vh || 0) >= (S.vw || 0); if ((v === 'portrait') !== port && S.vw && S.vh) setViewport(S.vKind, 'custom', S.vh, S.vw); break; }
-      case 'vpKind': { if (v === S.vKind) break; const p = VIEWPORTS[v][0]; setViewport(v, p[0], p[2], p[3]); break; }
+      case 'vpOrient': { const land = v === 'landscape'; if (S.vDev) { if (land !== S.vLand) { S.vLand = land; setDevice(S.vDev); } } else if (S.vw && S.vh && land !== S.vw > S.vh) setViewport(S.vKind, 'custom', S.vh, S.vw); break; }
+      case 'vpKind': { if (v === S.vKind) break; if (v === 'mobile') { S.vLand = false; setDevice('ip16pro'); } else { const p = VIEWPORTS.desktop[0]; setViewport('desktop', p[0], p[2], p[3]); } break; }
       case 'shortcuts': shortcuts(); break;
       case 'reload': W?.location.reload(); break;
       case 'history': S.side = S.side === 'history' ? 'design' : 'history'; if (S.side === 'history') refreshVersions(); renderAll(); break;
