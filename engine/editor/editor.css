@@ -1840,11 +1840,16 @@ aside.side.r{border-left-color:var(--chromeLine)}
 #devTop .mHome{width:56px;height:56px;margin-left:-28px;border-radius:50%;box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--mc) 70%,#888)}
 /* Laptops: a hinge and an aluminium keyboard base wider than the lid, with the thumb lip in front; the notch with its
    camera. TV: a neck and a foot. Foldable: a faint crease down the middle of the open screen. */
-#devMock .mHinge{position:absolute;height:4px;border-radius:0 0 3px 3px;background:linear-gradient(180deg,#0b0b0c,color-mix(in srgb,var(--mc) 45%,#000))}
-#devMock .mBase{position:absolute;border-radius:2px 2px 14px 14px / 2px 2px 8px 8px;background:linear-gradient(180deg,color-mix(in srgb,var(--mc) 70%,#fff) 0%,var(--mc) 35%,color-mix(in srgb,var(--mc) 72%,#000) 100%);box-shadow:0 0 0 1px rgba(0,0,0,.4),0 30px 50px -20px rgba(0,0,0,.6),inset 0 1px 0 rgba(255,255,255,.4)}
-#devMock .mBase .mLip{position:absolute;top:0;left:50%;width:16%;height:5px;margin-left:-8%;border-radius:0 0 8px 8px;background:color-mix(in srgb,var(--mc) 65%,#000);opacity:.6}
 #devMock .mNeck{position:absolute;left:50%;width:4%;margin-left:-2%;background:linear-gradient(90deg,color-mix(in srgb,var(--mc) 60%,#000),var(--mc),color-mix(in srgb,var(--mc) 60%,#000))}
 #devMock .mFoot{position:absolute;left:50%;height:8px;border-radius:4px;background:linear-gradient(180deg,color-mix(in srgb,var(--mc) 80%,#fff),color-mix(in srgb,var(--mc) 60%,#000));box-shadow:0 12px 24px -8px rgba(0,0,0,.6)}
-#devTop .mNotch{width:186px;height:32px;margin-left:-93px;border-radius:0 0 12px 12px;background:#000}
+#devTop .mNotch{border-radius:0 0 14px 14px;background:#000}
 #devTop .mNotch .mCamDot{position:absolute;left:50%;top:50%;width:8px;height:8px;margin:-4px 0 0 -4px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#2c3a66,#0a0d18 70%)}
 #devTop .mCrease{width:14px;margin-left:-7px;background:linear-gradient(90deg,rgba(0,0,0,0),rgba(0,0,0,.10) 45%,rgba(255,255,255,.06) 55%,rgba(0,0,0,0));pointer-events:none}
+/* MacBook, closer to the real thing: a dark chin under the screen, then a wide aluminium base with a rounded
+   underside, the thumb scoop in its front edge, and rubber feet. */
+#devMock .mChin{position:absolute;background:linear-gradient(180deg,#0d0d0f 0%,#16161a 55%,color-mix(in srgb,var(--mc) 30%,#111) 100%)}
+#devMock .mBase{position:absolute;border-radius:4px 4px 40% 40% / 4px 4px 100% 100%;background:linear-gradient(180deg,color-mix(in srgb,var(--mc) 55%,#fff) 0%,color-mix(in srgb,var(--mc) 85%,#fff) 8%,var(--mc) 30%,color-mix(in srgb,var(--mc) 82%,#000) 70%,color-mix(in srgb,var(--mc) 60%,#000) 100%);box-shadow:0 0 0 1px rgba(0,0,0,.35),0 40px 60px -24px rgba(0,0,0,.65),inset 0 1px 0 rgba(255,255,255,.55)}
+#devMock .mBase .mLip{position:absolute;top:0;left:50%;width:15%;height:42%;margin-left:-7.5%;border-radius:0 0 22px 22px / 0 0 100% 100%;background:linear-gradient(180deg,color-mix(in srgb,var(--mc) 62%,#000),color-mix(in srgb,var(--mc) 88%,#fff));box-shadow:inset 0 1px 2px rgba(0,0,0,.35)}
+#devMock .mBase .mFoot{position:absolute;bottom:-3px;width:5%;height:4px;border-radius:3px;background:#1a1a1c}
+#devMock .mBase .mFoot.l{left:7%}
+#devMock .mBase .mFoot.r{right:7%}

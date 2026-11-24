@@ -910,10 +910,10 @@
   const mockColor = (k) => { const d = MOCKS[k]; return d.colors.find(([n]) => n === S.vColors[k]) || d.colors[0]; };
   // Body size around the screen, portrait.
   const mockBox = (d) => {
-    const rim = d.kind === 'laptop' ? 3 : d.kind === 'tv' ? 2 : 4, bt = d.bt ?? d.bz, bb = d.bb ?? (d.kind === 'laptop' ? d.bz + 6 : d.bz);
+    const rim = d.kind === 'laptop' ? 3 : d.kind === 'tv' ? 2 : 4, bt = d.bt ?? d.bz, bb = d.bb ?? (d.kind === 'laptop' ? Math.round(d.w * 0.022) : d.bz);
     const W = d.w + 2 * (d.bz + rim), H = d.h + bt + bb + 2 * rim;
     // Below the screen: a laptop's keyboard base (wider than the lid), a TV's stand.
-    const eb = d.kind === 'laptop' ? 18 : d.kind === 'tv' ? Math.round(H * 0.09) : 0, baseW = d.kind === 'laptop' ? Math.round(W * 1.15) : W;
+    const eb = d.kind === 'laptop' ? Math.round(W * 0.032) : d.kind === 'tv' ? Math.round(H * 0.09) : 0, baseW = d.kind === 'laptop' ? Math.round(W * 1.18) : W;
     return { rim, bt, bb, W, H, eb, baseW, R: d.R ?? d.r + d.bz + rim };
   };
   function renderMock(rect) {
@@ -934,12 +934,12 @@
     const btn = (side, [at, len]) => side === 't' ? `<i class="mBtn t" style="left:${at}px;width:${len}px"></i>` : `<i class="mBtn ${side}" style="top:${at}px;height:${len}px"></i>`;
     // Antenna bands: the small breaks in a metal frame, near each corner (iPhones and Pixels).
     const ant = d.cut === 'island' || d.cut === 'hole' ? [[d.bz + 70, 'l'], [d.bz + 70, 'r'], [b.H - d.bz - 74, 'l'], [b.H - d.bz - 74, 'r']].map(([y, side]) => `<i class="mAnt ${side}" style="top:${y}px"></i>`).join('') + `<i class="mAnt t" style="left:${b.W * 0.24}px"></i><i class="mAnt b" style="left:${b.W * 0.7}px"></i>` : '';
-    back.innerHTML = `${(d.l || []).map((x) => btn('l', x)).join('')}${(d.rt || []).map((x) => btn('r', x)).join('')}${(d.tp || []).map((x) => btn('t', x)).join('')}<div class="mRim"></div>${ant}<div class="mFace" style="inset:${b.rim}px;border-radius:${b.R - b.rim}px"></div>${d.kind === 'laptop' ? `<div class="mHinge" style="top:${b.H}px;left:${b.W * 0.03}px;width:${b.W * 0.94}px"></div><div class="mBase" style="top:${b.H + 3}px;left:${(b.W - b.baseW) / 2}px;width:${b.baseW}px;height:${b.eb - 3}px"><i class="mLip"></i></div>` : d.kind === 'tv' ? `<div class="mNeck" style="top:${b.H}px;height:${b.eb - 8}px"></div><div class="mFoot" style="top:${b.H + b.eb - 8}px;width:${b.W * 0.32}px;margin-left:${-b.W * 0.16}px"></div>` : ''}`;
+    back.innerHTML = `${(d.l || []).map((x) => btn('l', x)).join('')}${(d.rt || []).map((x) => btn('r', x)).join('')}${(d.tp || []).map((x) => btn('t', x)).join('')}<div class="mRim"></div>${ant}<div class="mFace" style="inset:${b.rim}px;border-radius:${b.R - b.rim}px"></div>${d.kind === 'laptop' ? `<div class="mChin" style="left:${b.rim}px;right:${b.rim}px;bottom:${b.rim}px;height:${b.bb}px;border-radius:0 0 ${b.R - b.rim}px ${b.R - b.rim}px"></div><div class="mBase" style="top:${b.H - 2}px;left:${(b.W - b.baseW) / 2}px;width:${b.baseW}px;height:${b.eb}px"><i class="mLip"></i><i class="mFoot l"></i><i class="mFoot r"></i></div>` : d.kind === 'tv' ? `<div class="mNeck" style="top:${b.H}px;height:${b.eb - 8}px"></div><div class="mFoot" style="top:${b.H + b.eb - 8}px;width:${b.W * 0.32}px;margin-left:${-b.W * 0.16}px"></div>` : ''}`;
     const sTop = b.rim + b.bt;
     front.innerHTML = d.cut === 'island' ? `<i class="mIsland" style="top:${sTop + 11}px"><b class="mLens"></b></i>`
       : d.cut === 'hole' ? `<i class="mHole" style="top:${sTop + 12}px"><b class="mLens"></b></i>`
       : d.cut === 'holeR' ? `<i class="mHole" style="top:${sTop + 14}px;left:auto;right:${b.rim + d.bz + 28}px"><b class="mLens"></b></i><i class="mCrease" style="top:${sTop}px;height:${d.h}px"></i>`
-      : d.cut === 'notch' ? `<i class="mNotch" style="top:${sTop}px"><b class="mCamDot"></b></i>`
+      : d.cut === 'notch' ? `<i class="mNotch" style="top:${sTop - 2}px;width:${Math.round(d.w * 0.15)}px;height:${Math.round(d.h * 0.04)}px;margin-left:${-Math.round(d.w * 0.075)}px"><b class="mCamDot"></b></i>`
       : d.cut === 'cam' ? `<i class="mCam" style="top:${b.rim + d.bz / 2 - 3}px"></i>`
       : d.cut === 'se' ? `<i class="mSpeaker" style="top:${b.rim + 44}px"></i><i class="mCam" style="top:${b.rim + 42}px;margin-left:-44px"></i><i class="mHome" style="top:${b.H - b.rim - b.bb / 2 - 28}px"></i>` : '';
     $('frameBox').style.borderRadius = d.kind === 'laptop' ? `${d.r}px ${d.r}px 2px 2px` : d.r + 'px';
@@ -1038,7 +1038,7 @@
     const bgV = S.vBg || getComputedStyle($('canvas')).backgroundColor;
     pop.innerHTML = `<div class="fpH"><span class="fpT">Preview settings</span><button class="ib fpX" data-act="vpClose" aria-label="Close" title="Close · Esc">${ico('x')}</button></div>
       <div class="vpBody">
-        <div class="seg vpSeg" role="group" aria-label="Device">${[['desktop', 'appWin', 'Browser'], ['mobile', 'devices', 'Device']].map(([k, i, n]) => `<button class="${S.vKind === k ? 'on' : ''}" data-act="vpKind" data-v="${k}" title="${n}" aria-label="${n}" aria-pressed="${S.vKind === k}">${ico(i, 16)}</button>`).join('')}</div>
+        <div class="seg vpSeg" role="group" aria-label="Preview or mockup">${[['desktop', 'appWin', 'Preview: the app at any size, no mockup'], ['mobile', 'mobile', 'Mockup: the app inside a device']].map(([k, i, n]) => `<button class="${S.vKind === k ? 'on' : ''}" data-act="vpKind" data-v="${k}" title="${n}" aria-label="${n}" aria-pressed="${S.vKind === k}">${ico(i, 16)}</button>`).join('')}</div>
         ${mob ? row('Device', `<label class="inp"><select data-vp="dev" aria-label="Device">${['Mobile', 'Tablet', 'Desktop'].map((g) => `<optgroup label="${g}">${Object.entries(MOCKS).filter(([, d]) => d.g === g).map(([k, d]) => `<option value="${k}"${k === S.vDev ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Other"><option value="custom"${S.vDev ? '' : ' selected'}>Custom size</option></optgroup></select>${ico('chev', 12)}</label>`)
               : row('Viewport', sel('preset', [...list.map(([k, n]) => [k, n]), ...(cur ? [] : [['custom', 'Custom']])], cur ? S.vPreset : 'custom', 'Viewport'))}
         ${md ? row('Color', sel('color', md.colors.map(([n]) => [n, n]), mockColor(S.vDev)[0], 'Color')) : ''}
@@ -1347,14 +1347,15 @@
       // A chosen viewport (Preview settings) has its own width, and a height when one is set: Fit shows all of it.
       // A device mockup fits its whole body, not just the screen.
       const md = mockOn(), mb = md && mockBox(md), land = md && S.vLand && turns(md), bw = md ? (land ? mb.H : Math.max(mb.W, mb.baseW)) : 0, bh = md ? (land ? mb.W : mb.H + mb.eb) : 0;
-      if (md) zFit = Math.min(1, aw / bw, (ah - 64) / bh); // room for the bottom toolbar
+      // Like Figma: the device fills the canvas with even margins (and room for the bottom toolbar), up to 100%.
+      if (md) zFit = Math.min(1, (c.clientWidth - 96) / bw, (c.clientHeight - 140) / bh);
       else if (S.vw) zFit = Math.min(1, aw / S.vw, S.vh ? ah / S.vh : 1);
       else zFit = S.device === 'desktop' ? Math.max(0.5, Math.min(1, aw / 1024)) : Math.min(1, aw / DEVICES[S.device]);
       w = S.vw || (S.device === 'desktop' ? Math.round(aw / zFit) : DEVICES[S.device]);
       z = S.zoom === 'fit' ? zFit : S.zoom;
       h = S.vh || ah / z;
       left = Math.max(16, (c.clientWidth - w * z) / 2);
-      if (md) { left = Math.max(16 + ((bw - w) / 2) * z, (c.clientWidth - w * z) / 2); top = top0 + (land ? (bh - h) / 2 : mb.rim + mb.bt) * z; }
+      if (md) { left = Math.max(16 + ((bw - w) / 2) * z, (c.clientWidth - w * z) / 2); const bodyTop = Math.max(16, (c.clientHeight - 72 - bh * z) / 2); top = bodyTop + (land ? (bh - h) / 2 : mb.rim + mb.bt) * z; }
       // +2 for the frame's border, so the app inside is exactly w wide (1024 must count as desktop).
       Object.assign(fb.style, { width: (md ? w : w + 2) + 'px', height: h + 'px', left: left + 'px', top: top + 'px', transform: `scale(${z})` });
       $('sizer').style.width = (left + w * z + 16) + 'px';
