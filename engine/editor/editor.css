@@ -1885,3 +1885,5 @@ aside.side.r{border-left-color:var(--chromeLine)}
 #devMock .mLeg.l{transform:rotate(38deg)}
 #devMock .mLeg.r{transform:rotate(-38deg)}
 #stage>.topC .tcBtn>span.tcIc{overflow:visible;max-width:none}
+/* No context: the row above the chat box takes no space. */
+.kcTop:empty{display:none}

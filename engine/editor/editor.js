@@ -558,8 +558,9 @@
   // The chat talks about the selection unless the designer removed it from the chip (then: the whole screen).
   const useSel = () => !!S.sel && !S.ctxOff && !S.sel.page;
   function ctxChip() {
-    if (useSel()) return `<span class="kcCtx" title="Tovi looks at this. Remove it to ask about the whole screen.">${ico('frame', 12)}<span class="kcCtxT">${esc(ctxName(S.sel.el))}</span><button type="button" class="kcCtxX" data-act2="ctxOff" aria-label="Ask about the whole screen instead">${ico('x', 10)}</button></span>`;
-    return `<span class="kcCtx" title="Tovi looks at the whole screen">${ico('desktop', 12)}Whole screen</span>${S.sel && !S.sel.page ? `<button type="button" class="kcCtxAdd" data-act2="ctxOn" title="Ask about ${esc(ctxName(S.sel.el))} instead">${ico('plus', 11)}Selection</button>` : ''}`;
+    if (useSel()) return `<span class="kcCtx" title="Tovi is talking about this. Remove it to just chat.">${ico('frame', 12)}<span class="kcCtxT">${esc(ctxName(S.sel.el))}</span><button type="button" class="kcCtxX" data-act2="ctxOff" aria-label="Remove the selection from this message">${ico('x', 10)}</button></span>`;
+    // Nothing selected: no chip, just chat. (A selection you removed can be added back.)
+    return S.sel && !S.sel.page ? `<button type="button" class="kcCtxAdd" data-act2="ctxOn" title="Ask about ${esc(ctxName(S.sel.el))}">${ico('plus', 11)}Selection</button>` : '';
   }
   function chatCtx() {
     const c = document.querySelector('#lbody .kcTop');
@@ -3698,7 +3699,7 @@
   }
   function chatHTML() {
     const ctx = S.sel ? esc(ctxName(S.sel.el)) : 'Whole screen';
-    const msgs = S.chat.map((m, i) => (m.role === 'user' ? `<div class="uMsg"><span class="uCtx">${esc(m.ctx)}</span>${m.atts?.length ? `<div class="uAtt">${m.atts.map((a) => `<img src="${a.thumb}" alt="${esc(a.name)}" title="${esc(a.name)}">`).join('')}</div>` : ''}<div class="bub">${esc(m.shown || m.text)}</div></div>` : `<div class="kMsg">${m.second ? `<div class="kSecond">${avatar(AGENTS[0])}${m.checkLabel || 'Second look'}</div>` : ''}${kerfHTML(m, i)}${m.progress && !(m.busy && m.steps) ? `<div class="diagProg"><span>${esc(m.progress)}</span>${m.noStop ? '' : '<button class="ghostBtn" data-act="diagStop">Stop</button>'}</div>` : ''}${!m.busy && m.pages?.length > 1 ? `<div class="diagPages">${m.pages.map((x) => `<button data-act="goPage" data-v="${esc(x.path)}"${x.path === S.path ? ' class="on"' : ''}><span>${esc(x.name)}</span><b>${x.error ? 'Couldn’t review' : x.n ? `${x.n} note${x.n === 1 ? '' : 's'}` : 'Looks good'}</b></button>`).join('')}</div>` : ''}</div>`)).join('');
+    const msgs = S.chat.map((m, i) => (m.role === 'user' ? `<div class="uMsg">${m.ctx && m.ctx !== 'Whole screen' ? `<span class="uCtx">${esc(m.ctx)}</span>` : ''}${m.atts?.length ? `<div class="uAtt">${m.atts.map((a) => `<img src="${a.thumb}" alt="${esc(a.name)}" title="${esc(a.name)}">`).join('')}</div>` : ''}<div class="bub">${esc(m.shown || m.text)}</div></div>` : `<div class="kMsg">${m.second ? `<div class="kSecond">${avatar(AGENTS[0])}${m.checkLabel || 'Second look'}</div>` : ''}${kerfHTML(m, i)}${m.progress && !(m.busy && m.steps) ? `<div class="diagProg"><span>${esc(m.progress)}</span>${m.noStop ? '' : '<button class="ghostBtn" data-act="diagStop">Stop</button>'}</div>` : ''}${!m.busy && m.pages?.length > 1 ? `<div class="diagPages">${m.pages.map((x) => `<button data-act="goPage" data-v="${esc(x.path)}"${x.path === S.path ? ' class="on"' : ''}><span>${esc(x.name)}</span><b>${x.error ? 'Couldn’t review' : x.n ? `${x.n} note${x.n === 1 ? '' : 's'}` : 'Looks good'}</b></button>`).join('')}</div>` : ''}</div>`)).join('');
     return `<div class="chatScroll" id="chatScroll">${msgs || `<div class="chatEmpty"><img class="ceAvatar" src="${TOVI_PIC}" alt=""><b>What should change?</b><span>Select something, or ask about the whole screen. Tovi proposes the edit first, and you approve it.</span><div class="ceHints">${['Make this feel more premium', 'Improve the contrast', 'Tighten the spacing'].map((t) => `<button data-act2="chatHint" data-v="${t}">${t}</button>`).join('')}</div></div>`}</div>
       <div class="comp">${aiNoticeHTML()}${tasksShown() && !(S.card?.busy && S.card.steps) ? tasksHTML(S.card?.busy && S.card.where === 'notes') : ''}${composer('chatIn', { form: 'chat', ctx, placeholder: 'Describe a change, or follow up…' })}</div>`;
   }
@@ -3717,7 +3718,7 @@
     const rec = mic?.id === id, has = (S.drafts[id] || '').trim() || atts.length;
     return `<form class="kc${o.big ? ' big' : ''}${o.bar ? ' slim' : ''}" data-form="${o.form}" data-where="${o.where || ''}" data-kc="${id}">
       ${atts.length ? `<div class="kcAtt">${atts.map((a, i) => `<span class="kcThumb" title="${esc(a.name)}"><img src="${a.thumb}" alt="${esc(a.name)}"><button type="button" data-act2="attX" data-id="${id}" data-i="${i}" aria-label="Remove ${esc(a.name)}">${ico('x', 10)}</button></span>`).join('')}</div>` : ''}
-      ${o.ctx ? `<div class="kcTop">${o.form === 'chat' ? ctxChip() : `<span class="kcCtx" title="What Tovi will look at">${ico(S.sel ? 'frame' : 'desktop', 12)}${o.ctx}</span>`}</div>` : ''}
+      ${o.ctx ? `<div class="kcTop">${o.form === 'chat' ? ctxChip() : S.sel && !S.sel.page ? `<span class="kcCtx" title="What Tovi is talking about">${ico('frame', 12)}${o.ctx}</span>` : ''}</div>` : ''}
       <div class="kcRow">${o.lead || ''}<textarea id="${id}" rows="1" placeholder="${esc(o.placeholder)}" aria-label="${esc(o.placeholder)}">${esc(S.drafts[id] || '')}</textarea></div>
       <div class="kcBar">
         <button type="button" class="kcB" data-act2="attach" data-id="${id}" title="Attach images · or paste / drop them here" aria-label="Attach images">${ico(o.bar ? 'plus' : 'clip', 15)}</button>
