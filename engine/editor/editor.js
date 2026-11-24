@@ -1082,6 +1082,9 @@
       { label: 'Zoom to fit', kbd: '⇧1', on: S.zoom === 'fit', run: () => setZoom('fit') },
       '-',
       ...[0.5, 1, 2].map((z) => ({ label: `${z * 100}%`, kbd: z === 1 ? '⇧0' : '', on: S.zoom === z, run: () => setZoom(z) })),
+      '-',
+      // Screen size lives here now that the canvas has no frame label.
+      ...Object.keys(DEVICES).map((d) => ({ label: DEV_LABEL[d], icon: d, sub: devRange(d), on: S.device === d, run: () => { S.device = d; S.zoom = 'fit'; applyDevice(); renderTop(); renderPanel(); } })),
     ], at);
   }
   // Right-click on the canvas: what a designer reaches for, on the element under the cursor.
@@ -1135,8 +1138,9 @@
     const aw = Math.max(80, c.clientWidth - 48), ah = Math.max(80, c.clientHeight - 20 - top0);
     let zFit, w, z, h, left, top = top0;
     $('devLabel').style.top = top0 - 24 + 'px';
-    if (S.mode === 'preview' && S.device === 'desktop' && S.zoom === 'fit') {
-      // Preview on desktop: full screen, edge to edge, like presenting the real product.
+    if (S.device === 'desktop' && S.zoom === 'fit') {
+      // Desktop at Fit, in Edit and Preview: the app fills the space between the panels, edge to edge, like Figma's
+      // site view. No artboard frame or name; Tablet and Phone keep a frame because their edges matter.
       zFit = Math.max(0.5, Math.min(1, c.clientWidth / 1024));
       z = zFit;
       w = Math.round(c.clientWidth / z);
@@ -1160,11 +1164,12 @@
     }
     fb.style.setProperty('--iz', 1 / z);
     fb.classList.toggle('dev', S.device !== 'desktop');
-    const full = S.mode === 'preview' && S.device === 'desktop' && S.zoom === 'fit';
+    const full = S.device === 'desktop' && S.zoom === 'fit';
     fb.classList.toggle('full', full);
     // Preview is a presentation: no artboard name, no dotted grid.
     c.classList.toggle('present', S.mode === 'preview');
-    $('devLabel').hidden = S.mode === 'preview';
+    c.classList.toggle('bleed', full);
+    $('devLabel').hidden = S.mode === 'preview' || full;
     $('devLabel').innerHTML = `<button class="devBtn" data-act="deviceMenu" title="Screen size" aria-haspopup="menu">${ico(S.device, 12)}<b>${DEV_LABEL[S.device]}</b>${ico('chev', 10)}</button><span>${w}</span>`;
     const changed = S.z !== z;
     S.z = z;
