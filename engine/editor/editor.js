@@ -1092,6 +1092,7 @@
       <button class="icon" data-act="present" title="Present the app" aria-label="Present">${ico('play', 15)}</button>`;
     $('topR').innerHTML = `<button class="meAv" data-act="meMenu" title="${esc(S.me?.name || 'You')}" aria-label="You: ${esc(S.me?.name || 'You')}" aria-haspopup="menu"><span class="meImg">${meAvatar()}</span>${ico('chev', 10)}</button>
         <span class="sp"></span>
+        <button class="icon${S.tool === 'comment' ? ' on' : ''}" data-act="tool" data-v="comment" title="Comments · C" aria-label="Comments" aria-pressed="${S.tool === 'comment'}">${ico('comment', 15)}</button>
         <button class="icon${S.side === 'history' ? ' on' : ''}" data-act="history" title="Version history" aria-label="Version history">${ico('history', 16)}${S.versions.versions.length ? '<i class="badgeDot"></i>' : ''}</button>
         <button class="zpct" data-act="zoomMenu" title="Zoom" aria-haspopup="menu">${Math.round(S.z * 100)}%${ico('chev', 10)}</button>
         <button class="primary" data-act="pr" ${total ? '' : 'disabled'} title="Send your changes to developers as one pull request">Hand off${n ? `<span class="count">${n}</span>` : ''}</button>`;
@@ -1446,7 +1447,6 @@
       <span class="div"></span>
       <button class="tb" data-act="insertMenu" aria-label="Add element">${ico('plus', 24)}${tip(S.tool === 'select' ? 'Add element' : 'Add element (switches to Select)', 'I')}</button>
       <button class="tb${S.tool === 'annotate' ? ' on' : ''}" data-act="tool" data-v="annotate" aria-label="Mark for Tovi">${ico('markAI', 24)}${tip('Mark for Tovi', 'A')}</button>
-      <button class="tb${S.tool === 'comment' ? ' on' : ''}" data-act="tool" data-v="comment" aria-label="Comment">${ico('comment', 24)}${tip('Comment', 'C')}</button>
       <button class="tb${S.diagnosing ? ' busy' : ''}" data-act="diagnose" aria-label="Diagnose">${ico('diag', 24)}${S.notes.some((x) => x.by === 'tovi') ? '<i class="badgeDot tovi" style="box-shadow:0 0 0 2px var(--raised)"></i>' : ''}${tip(S.diagnosing ? 'Tovi is reviewing…' : 'Diagnose: find what to fix')}</button>
       <span class="div"></span>
       <button class="tb" data-act="undo" ${S.count ? '' : 'disabled'} aria-label="Undo">${ico('undo', 24)}${tip('Undo', '⌘Z')}</button>`;
@@ -1982,8 +1982,8 @@
         h += sec('Typography', `<button class="inp fontBtn${S.cpick === 'font' ? ' on' : ''}" data-act="cpick" data-v="font" title="Font" aria-label="Font: ${esc(famName)}"><span style="font-family:'${esc(famName)}',system-ui">${esc(famName)}</span>${ico('chev', 12)}</button>
           <div class="r2"><div class="fl"><span class="flab">Weight</span><label class="inp"><select data-sel="fontWeight" aria-label="Weight">${[[100, 'Thin'], [200, 'Extra light'], [300, 'Light'], [400, 'Regular'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [800, 'Extra bold'], [900, 'Black']].map(([v, n]) => `<option value="${v}"${v === fw ? ' selected' : ''}>${n}</option>`).join('')}</select>${ico('chev', 12)}</label></div>${lf('Size', nf('fontSize', '<b class="tg">T</b>', 'Font size'))}</div>
           <div class="r2">${lf('Line height', nf('lineHeight', 'lh', 'Line height'))}${lf('Letter spacing', nf('letterSpacing', 'ls', 'Letter spacing', '%'))}</div>
-          <div class="r2"><div class="ibs">${[['left', 'alL'], ['center', 'alC'], ['right', 'alR']].map(([v, i]) => `<button class="ib${val('align') === v ? ' on' : ''}" data-act="set" data-p="align" data-v="${v}" title="Align ${v}">${ico(i)}</button>`).join('')}</div>${textStyleToggles()}</div>`);
-        h += sec('Text color', colorRow('color', 'Text color'));
+          <div class="r2"><div class="ibs">${[['left', 'alL'], ['center', 'alC'], ['right', 'alR']].map(([v, i]) => `<button class="ib${val('align') === v ? ' on' : ''}" data-act="set" data-p="align" data-v="${v}" title="Align ${v}">${ico(i)}</button>`).join('')}</div>${textStyleToggles()}</div>
+          ${lf('Color', colorRow('color', 'Text color'))}`);
       }
       if (!pg) h += layoutSections(el);
       if (el.tagName.toLowerCase() === 'svg') {
@@ -2586,6 +2586,12 @@
       case 'meMenu': meMenu(a); break;
       case 'pagesMenu': pagesMenu(below(a)); break;
       case 'zoomMenu': zoomMenu(below(a)); break;
+      case 'layAdd': {
+        const opts = (v || '').split(',').filter(Boolean), go = (k) => { S.reveal = { el: S.sel?.el, ...(S.reveal?.el === S.sel?.el ? S.reveal : {}), [k]: true }; renderPanel(); };
+        if (opts.length === 1) go(opts[0]);
+        else openMenu(opts.map((k) => ({ label: k === 'pad' ? 'Padding' : 'Margin', run: () => go(k) })), below(a));
+        break;
+      }
       case 'vpPop': toggleVpPop(); break;
       case 'vpClose': toggleVpPop(false); break;
       case 'vpResize': S.vResize = !S.vResize; try { localStorage.setItem('kerf.vpResize', S.vResize ? 'on' : 'off'); } catch {} applyDevice(); renderVpPop(); break;
@@ -4224,7 +4230,7 @@
     if (t === 'interact' && (S.sel || S.multi.length)) { S.multi = []; select(null); }
     if (t === 'annotate') S.askOpen = false;
     syncTool();
-    renderBar(); renderMarks(); renderAsk(); renderPanel();
+    renderTop(); renderBar(); renderMarks(); renderAsk(); renderPanel();
   }
   // AI buttons use data-act2 so they never collide with the editor's own actions.
   document.addEventListener('click', (e) => {
@@ -4873,17 +4879,21 @@
     const hasPad = (+val('padX') || 0) > 0 || (+val('padY') || 0) > 0, hasMargin = ['mX', 'mT', 'mB'].some((k) => (+val(k) || 0) !== 0);
     // Margin: always Horizontal | Top | Bottom in one row. Left and right are almost always equal; top and bottom
     // usually aren't (space above a heading, none below), so there is no combined Vertical and no hidden mode.
-    const marginSec = () => sec('Margin', hasMargin || shown('margin') ? `<div class="r3 lab">${lf('Horizontal', nf('mX', 'marH', 'Horizontal margin'))}${lf('Top', nf('mT', 'marT', 'Top margin'))}${lf('Bottom', nf('mB', 'marB', 'Bottom margin'))}</div>` : '', hasMargin || shown('margin') ? '' : hb('reveal', 'plus', 'Add margin', 'margin'));
+    const marginShown = hasMargin || shown('margin'), padShown = hasPad || shown('pad');
+    const marginBody = () => (marginShown ? `<span class="subT">Margin</span><div class="r3 lab">${lf('Horizontal', nf('mX', 'marH', 'Horizontal margin'))}${lf('Top', nf('mT', 'marT', 'Top margin'))}${lf('Bottom', nf('mB', 'marB', 'Bottom margin'))}</div>` : '');
+    // One + in the section header adds what isn't there yet (padding, margin), so empty groups don't take a row each.
+    const addBtn = (opts) => (opts.length ? `<button class="ib sm" data-act="layAdd" data-v="${opts.join(',')}" title="Add ${opts.map((o) => (o === 'pad' ? 'padding' : 'margin')).join(' or ')}" aria-label="Add ${opts.map((o) => (o === 'pad' ? 'padding' : 'margin')).join(' or ')}">${ico('plus')}</button>` : '');
     // Like Figma: one field per axis, "W 468" with Fixed / Hug / Fill inside it. Typing a number makes it fixed.
     const MODES = [['fixed', 'Fixed'], ['hug', 'Hug'], ['fill', 'Fill'], ['auto', 'Auto']];
     const sizeField = (axis) => {
       const mode = sizeMode(axis), r = el.getBoundingClientRect(), px = Math.round(axis === 'w' ? r.width : r.height), nm = axis === 'w' ? 'Width' : 'Height';
       return `<div class="inp szf${info()?.sized?.includes(axis) ? ' sized' : ''}" title="${nm}"><span class="ic" data-scrub="${axis}"><b class="tg">${axis.toUpperCase()}</b></span><input type="text" inputmode="decimal" data-prop="${axis}" value="${px}" aria-label="${nm}"><label class="szm" title="${nm}: ${MODES.find(([v]) => v === mode)[1]}"><span>${mode === 'fixed' ? '' : MODES.find(([v]) => v === mode)[1]}</span>${ico('chev', 10)}<select data-size="${axis}" aria-label="${nm} sizing">${MODES.map(([v, n]) => `<option value="${v}"${mode === v ? ' selected' : ''}>${n === 'Auto' ? 'Auto (as coded)' : n === 'Hug' ? 'Hug contents' : n === 'Fill' ? 'Fill container' : 'Fixed'}</option>`).join('')}</select></label></div>`;
     };
-    const sizeSec = () => sec('Size', `<div class="r2">${sizeField('w')}${sizeField('h')}</div>`);
+    const sizeBody = () => `<span class="subT first">Size</span><div class="r2">${sizeField('w')}${sizeField('h')}</div>`;
     if (!isContainer(el)) {
-      if (!isMedia(el)) h += sec('Padding', hasPad || shown('pad') ? `<div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>` : '', hasPad || shown('pad') ? '' : hb('reveal', 'plus', 'Add padding', 'pad'));
-      return h + sizeSec() + marginSec();
+      const media = isMedia(el);
+      const padBody = !media && padShown ? `<span class="subT">Padding</span><div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>` : '';
+      return h + sec('Layout', sizeBody() + padBody + marginBody(), addBtn([...(!media && !padShown ? ['pad'] : []), ...(!marginShown ? ['margin'] : [])]));
     }
     // Alignment matrix like Figma's: 3×3, mapped to justify/items by direction.
     const pos = ['start', 'center', 'end'];
@@ -4898,15 +4908,13 @@
     const gc = cs(el);
     if (/grid/.test(gc.display)) {
       h += sec('Layout', `<div class="r2">${lf('Columns', nf('cols', 'grid', 'Grid columns'))}${lf('Gap', nf('gap', 'gap', 'Gap'))}</div>
-        <div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>`);
-      h += sizeSec() + marginSec();
+        <span class="subT">Padding</span><div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>${sizeBody()}${marginBody()}`, addBtn(marginShown ? [] : ['margin']));
       return h;
     }
-    h += sec('Auto layout', `<div class="r2"><div class="ibs">${[['none', 'Off'], ['col', '↓'], ['row', '→']].map(([v, n]) => `<button class="ib${L.dir === v ? ' on' : ''}" data-act="set" data-p="layout" data-v="${v}" title="${v === 'none' ? 'No auto layout' : v === 'col' ? 'Vertical' : 'Horizontal'}">${n}</button>`).join('')}</div>${auto ? `<div class="ibs txt"><button class="ib${L.wrap ? ' on' : ''}" data-act="set" data-p="wrap" data-v="${L.wrap ? 'nowrap' : 'wrap'}" title="Wrap onto new lines">Wrap</button></div>` : '<span></span>'}</div>
+    h += sec('Layout', `<div class="r2"><div class="ibs">${[['none', 'Off'], ['col', '↓'], ['row', '→']].map(([v, n]) => `<button class="ib${L.dir === v ? ' on' : ''}" data-act="set" data-p="layout" data-v="${v}" title="${v === 'none' ? 'No auto layout' : v === 'col' ? 'Vertical' : 'Horizontal'}">${n}</button>`).join('')}</div>${auto ? `<div class="ibs txt"><button class="ib${L.wrap ? ' on' : ''}" data-act="set" data-p="wrap" data-v="${L.wrap ? 'nowrap' : 'wrap'}" title="Wrap onto new lines">Wrap</button></div>` : '<span></span>'}</div>
       ${auto ? `<div class="r2c" style="grid-template-columns:76px minmax(0,1fr)"><div class="m9">${[0, 1, 2].map((r) => [0, 1, 2].map((c) => cell(r, c)).join('')).join('')}</div>
         <div style="display:flex;flex-direction:column;gap:8px">${lf('Gap', nf('gap', 'gap', 'Gap'))}<div class="ibs txt"><button class="ib${L.justify === 'between' ? ' on' : ''}" data-act="set" data-p="justify" data-v="${L.justify === 'between' ? 'start' : 'between'}" title="Space items out evenly">Space between</button></div></div></div>` : ''}
-      <div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>`);
-    h += sizeSec() + marginSec();
+      <span class="subT">Padding</span><div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>${sizeBody()}${marginBody()}`, addBtn(marginShown ? [] : ['margin']));
     return h;
   }
   document.addEventListener('click', (e) => {
