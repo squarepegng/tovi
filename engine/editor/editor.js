@@ -913,7 +913,7 @@
     const rim = d.kind === 'laptop' ? 3 : d.kind === 'tv' ? 2 : 4, bt = d.bt ?? d.bz, bb = d.bb ?? (d.kind === 'laptop' ? Math.round(d.w * 0.022) : d.bz);
     const W = d.w + 2 * (d.bz + rim), H = d.h + bt + bb + 2 * rim;
     // Below the screen: a laptop's keyboard base (wider than the lid), a TV's stand.
-    const eb = d.kind === 'laptop' ? Math.round(W * 0.032) : d.kind === 'tv' ? Math.round(H * 0.09) : 0, baseW = d.kind === 'laptop' ? Math.round(W * 1.18) : W;
+    const eb = d.kind === 'laptop' ? Math.round(W * 0.032) : d.kind === 'tv' ? Math.round(H * 0.09) : 0, baseW = d.kind === 'laptop' ? Math.round(W * 1.11) : W;
     return { rim, bt, bb, W, H, eb, baseW, R: d.R ?? d.r + d.bz + rim };
   };
   function renderMock(rect) {
