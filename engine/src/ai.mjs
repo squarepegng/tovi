@@ -98,7 +98,6 @@ export function aiConfig() {
 
 const Proposal = z.object({
   scope: z.enum(['done', 'partial', 'not_yet', 'needs_developer']).describe('done: edits cover the request. partial: edits cover part of it and the rest needs something Tovi cannot change yet. not_yet: it is a visual change but nothing in the toolset can do it yet. needs_developer: it changes behavior, data, logic or backend.'),
-  message: z.string().describe('One or two plain sentences to the designer: what you changed and how far it reaches, or why it needs a developer'),
   suggest: z.object({
     mode: z.enum(['improve', 'explore']),
     why: z.string().describe('One short plain sentence, e.g. "Your palette and spacing are what make this feel generic."'),
@@ -143,6 +142,8 @@ const Proposal = z.object({
       why: z.string().describe('A few words, e.g. "warmer, more premium card"'),
     }),
   ),
+  // Written after the edits, so the summary is drawn from what was really returned.
+  message: z.string().describe('Written last, from the edits above: one or two plain sentences to the designer describing only those edits and how far they reach (or why it needs a developer). Anything still waiting on the designer, like choosing a photo, is named as still to do, never as done'),
 });
 
 const SYSTEM = `You are the design assistant inside Tovi, a Figma-style editor that changes a team's real React + Tailwind code.
@@ -229,8 +230,9 @@ How to work:
 - Prefer doing over asking. Ask (make the message your one short question, end it with a last line "Choose: <option> | <option> | <option>" of 2 or 3 clearly different directions, and return no edits) only when a request is so open that good designers would go clearly different ways and nothing earlier in the conversation narrows it, . Never ask about a numbered note, a check of your own work, or an answer to a question you already asked.
 - needs_developer is only for requests that change behavior, data, logic, payments or accounts. Visual changes are never developer work, even when Tovi cannot make them yet; use not_yet for those.
 - This can be a conversation: earlier turns are included. Read follow-ups ("smaller", "undo that", "try again but warmer") against what you proposed before and whether it was applied.
+- A redesign or "a different style" must look clearly different at a glance: change the palette (light vs dark, or a new accent), the type and the shapes, not just near-identical values. Don't repeat a look you proposed earlier in this conversation unless asked.
 - Never say whether anything changed ("Nothing changed yet", "I haven't changed anything", "No edits"): Tovi shows that itself, next to your reply. When the designer is only asking a question, just answer it.
-- The message must describe only the edits you actually return. Write it for a designer, not a developer: plain words, no class names.`;
+- The message must describe only the edits you actually return, and is written after them. Never claim a colour, palette or theme change without a token edit in the list. A new picture (image with "photo:" or "illustration:") is not in place yet: say the designer picks it, e.g. "Pick a photo for the Wadi Rum card to finish." Write it for a designer, not a developer: plain words, no class names.`;
 
 function themeSummary(theme) {
   const tokens = Object.keys(theme.colors).filter((k) => !/-(50|[1-9]00|950)$/.test(k) && !['inherit', 'current'].includes(k));
@@ -439,6 +441,18 @@ function parseProposal(raw) {
   return r.data;
 }
 
+// The reply must never claim more than reached the screen: say so when some planned changes were dropped, and
+// name pictures that still wait on the designer.
+export function honestMessage(message, edits, planned) {
+  let msg = String(message || '').trim();
+  const lost = Math.max(0, planned - edits.length);
+  if (lost && edits.length) msg += `\n\n${lost === 1 ? 'One change I described couldn’t be made' : `${lost} of the changes I described couldn’t be made`}, so ${lost === 1 ? 'it isn’t' : 'they aren’t'} on your screen.`;
+  else if (lost) msg += '\n\nNone of the changes I described could be made, so nothing on your screen has changed.';
+  const asks = edits.filter((e) => e.structure?.type === 'imageAsk');
+  if (asks.length && !/\b(pick|choose)\b/i.test(msg)) msg += `\n\nPick ${asks.length === 1 ? `the ${asks[0].structure.kind} for ${asks[0].name || 'the image'}` : `the ${asks.length} pictures`} to finish.`;
+  return msg;
+}
+
 export async function propose({ request, targets, history = [], images = [], tokens = [], webRoot = null, screen = null, focus = null, light = false, fast = false, context = null, mode = 'system', direction = null }, theme, library) {
   const { provider, model, key } = aiConfig();
   if (!key) throw new KerfError(`Add your ${PROVIDERS[provider].label} key in Tovi’s Settings to use AI.`);
@@ -469,7 +483,7 @@ export async function propose({ request, targets, history = [], images = [], tok
   // A sharp close-up of the selection, so spacing, type and alignment can be judged in detail.
   const close = focus && typeof focus.data === 'string' && focus.data.length < 7e6 && /^image\/(jpeg|png)$/.test(focus.media_type) ? focus : null;
   const m = MODES[mode] ? mode : 'system';
-  const dir = direction && (direction.preset || direction.text) ? `Design direction for this project: ${[PRESETS[direction.preset], direction.text].filter(Boolean).join(' ')}${m === 'system' ? ' (keep within the design system).' : ''}` : '';
+  const dir = direction && (direction.preset || direction.text) ? `Design direction for this project: ${[PRESETS[direction.preset], direction.text].filter(Boolean).join(' ')}${m === 'system' ? ' (keep within the design system).' : ''} The designer’s message always wins over this direction: if they ask for a different style or say they don’t like the current look, the screen probably already follows this direction, so move clearly away from it and end the message by suggesting they change the saved design direction.` : '';
   const refs = m !== 'system' && direction?.refs?.length ? direction.refs.slice(0, 3) : [];
   // For a selection (not the whole screen), show the source of its file(s) so the AI understands the structure and
   // can write precise code edits: up to two files, trimmed if very long.
@@ -618,6 +632,7 @@ export async function propose({ request, targets, history = [], images = [], tok
     p.alt = ti ? { label: ti[1], request: ti[2] } : null;
     p.ask = ch ? { question: lines.slice(0, -1).join('\n').trim(), options: ch[1].split('|').map((o) => o.trim()).filter(Boolean) } : null;
     if (ti || ch) p.message = lines.slice(0, -1).join('\n').trim(); }
+  if (!p.ask) p.message = honestMessage(p.message, edits, (p.edits || []).length);
   return { scope: p.scope, message: p.message, mode: m, suggest: m === 'system' && p.suggest ? { mode: p.suggest.mode, why: p.suggest.why } : null, notes: notes?.length ? notes : null, alt: edits.length && p.alt?.label && p.alt?.request ? { label: String(p.alt.label).slice(0, 80), request: String(p.alt.request).slice(0, 400) } : null, ask: !edits.length && p.ask?.question && p.ask.options?.length >= 2 ? { question: String(p.ask.question).slice(0, 200), options: p.ask.options.slice(0, 3).map((o) => String(o).slice(0, 80)) } : null, edits, model: usedModel, usage: { input: usage.input || 0, output: usage.output || 0, cacheRead: usage.cacheRead || 0, cacheWrite: usage.cacheWrite || 0 } };
 }
 

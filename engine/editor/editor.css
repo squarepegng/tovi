@@ -673,10 +673,6 @@ body.minUI #layers,body.minUI #panel{display:none!important}
 .kcMode.explore{background:rgba(185,162,242,.12);color:var(--amberTx)}
 .kcMode svg{flex:0 0 auto}
 /* "Improve the system instead →" */
-.kSuggest{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:10px 12px;border-radius:12px;background:rgba(var(--hi),.08);border:1px solid rgba(var(--hi),.25)}
-.kSuggest span{color:var(--ink2);font-size:12px;line-height:17px}
-.kSuggest button{border:0;background:transparent;padding:0;color:var(--blueTx);font:500 12px/16px var(--ui)}
-.kSuggest button:hover{color:var(--blueTx);text-decoration:underline}
 /* Improve card: the design system section */
 .edits.sys{border-color:rgba(var(--hi),.3)}
 .edits.sys .edH{gap:6px}
@@ -715,12 +711,15 @@ body.dragging,body.dragging *{cursor:grabbing!important;user-select:none!importa
 .card.min .cardTop{margin:0;padding:0}
 .cmTxt{flex:1;min-width:0;color:var(--ink);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cmLive{flex:1;display:flex;align-items:center;gap:8px;color:var(--ink3);font-size:12px}
+.tryOn,.kSuggest{display:flex;align-items:center;gap:4px;padding:8px 8px 8px 12px;border:0;border-radius:8px}
+.toTx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px;margin-right:4px}
+.toTx b{font:500 12px/16px var(--ui);color:var(--ink)}
+.toTx span{font-size:11px;line-height:15px;color:var(--ink3)}
+.tryOn .applyBtn.sm,.kSuggest .outline.sm{height:26px;padding:0 10px;font-size:12px;border-radius:7px;flex:none}
+.tryOn .ghostBtn.sm{height:26px;padding:0 8px;font-size:12px;flex:none}
 .applyBtn.sm{height:26px;padding:0 10px;font-size:12px;border-radius:7px}
 .ask:has(.card.min),.noteRes:has(.card.min){width:auto;min-width:320px;max-width:min(520px,calc(100% - 32px))}
 /* Explore try-on: keep or undo */
-.tryOn{display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:12px;background:rgba(185,162,242,.06);border:1px dashed rgba(185,162,242,.35)}
-.tryOn>span{color:var(--ink2);font-size:12px}
-.tryOn .acts{justify-content:flex-start}
 .linkBtn{align-self:flex-start;border:0;background:transparent;padding:0;color:var(--blueTx);font:500 12px/16px var(--ui)}
 .linkBtn:hover{text-decoration:underline}
 
