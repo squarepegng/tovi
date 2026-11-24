@@ -523,6 +523,7 @@
     if (!el) { S.multi = []; S.sel = null; S.cpick = S.cp = null; renderPanel(); renderLayers(); chatCtx(); return; }
     if (coachAt() === 0 && !page) coach(1);
     S.pageSel = page;
+    S.clsScope = null;
     const list = [...sameLoc(el)], prev = S.sel;
     S.ctxOff = false;
     S.sel = { el, def: defOf(el), use: useOf(el), idx: Math.max(0, list.indexOf(el)), repeat: list.length, defInfo: null, useInfo: null, path: pathOf(el), page };
@@ -688,7 +689,7 @@
     }
     try {
       // Look-alikes follow style changes (never text or component properties, which are each their own).
-      const alike = !S.multi.length && S.simScope === 'all' && change.ops?.length && change.text == null && !change.props?.length ? (S.sel?.similar || []).filter((x) => x.isConnected) : [];
+      const alike = S.clsScope && !S.multi.length && change.ops?.length && change.text == null && !change.props?.length ? clsGroup(S.clsScope).filter((x) => x !== S.sel?.el) : !S.multi.length && S.simScope === 'all' && change.ops?.length && change.text == null && !change.props?.length ? (S.sel?.similar || []).filter((x) => x.isConnected) : [];
       const group = S.multi.length ? S.multi : alike.map((el) => ({ el, def: defOf(el), use: useOf(el) }));
       if (group.length) {
         // Several at once: apply the same change to each one, in a safe order, as one undo step.
@@ -916,7 +917,7 @@
   /* menus: one popover for the Tovi menu, pages, zoom and right-click */
   function openMenu(items, at) {
     const m = $('menu');
-    m.innerHTML = items.map((it, i) => it === '-' ? '<div class="msep"></div>' : it.input ? `<form class="minput" data-mi="${i}"><input placeholder="${esc(it.placeholder || '')}" value="${esc(it.value || '')}" spellcheck="false" aria-label="${esc(it.placeholder || '')}"></form>` : it.head ? `<div class="mhead">${esc(it.head)}</div>` : `<button class="mi${it.on ? ' on' : ''}${it.danger ? ' danger' : ''}" data-mi="${i}" ${it.disabled ? 'disabled' : ''} role="menuitem"><span class="mchk${it.icon ? ' mic' : ''}">${it.on ? ico('check', 12) : it.icon ? ico(it.icon, 14) : ''}</span><span class="ml">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.kbd ? `<span class="mk">${esc(it.kbd)}</span>` : ''}</button>`).join('');
+    m.innerHTML = items.map((it, i) => it === '-' ? '<div class="msep"></div>' : it.input ? `<form class="minput" data-mi="${i}"><input placeholder="${esc(it.placeholder || '')}" value="${esc(it.value || '')}" spellcheck="false" aria-label="${esc(it.placeholder || '')}"></form>` : it.head ? `<div class="mhead">${esc(it.head)}</div>` : `<button class="mi${it.on ? ' on' : ''}${it.danger ? ' danger' : ''}" data-mi="${i}" ${it.disabled ? 'disabled' : ''} role="menuitem"><span class="mchk${it.icon ? ' mic' : ''}">${it.on ? ico('check', 12) : it.icon ? ico(it.icon, 14) : ''}</span><span class="ml">${it.num != null ? `<b class="miN">${esc(String(it.num))}</b>` : ''}${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.kbd ? `<span class="mk">${esc(it.kbd)}</span>` : ''}</button>`).join('');
     m.hidden = false;
     const w = m.offsetWidth, h = m.offsetHeight;
     m.style.left = Math.max(8, Math.min(innerWidth - w - 8, at.x)) + 'px';
@@ -1647,6 +1648,7 @@
   // What a change will reach, as one sentence: "Changes apply to [all 3 cards ▾] on [every screen ▾]".
   // Each bold part opens a small menu. The canvas outlines the other elements it will reach (dashed).
   function scopeWho(s, name) {
+    if (S.clsScope) return { fixed: `all ${clsGroup(S.clsScope).length} with .${S.clsScope}` };
     const kind = kindOf(s.el).toLowerCase();
     const plural = (n) => `${n} ${/s$/.test(kind) ? kind : kind + 's'}`;
     const c = s.defInfo?.cva;
@@ -1736,7 +1738,13 @@
       ${s.repeat > 1 && S.scope !== 'here' && !s.defInfo?.cva ? `<span class="note">Repeated ×${s.repeat} by the same code: edits apply to all of them.</span>` : ''}
 `;
     const pg = !!s.page;
-    let h = pg ? `<div class="sec head"><p class="scLine">Changes apply to <b>the whole page</b></p></div>` : headIn.trim() ? `<div class="sec head">${headIn}</div>` : '';
+    let h = '';
+    // Name row, like Figma: the element as it's called in the code, and which elements a change reaches.
+    if (!pg) {
+      const opts = clsOptions(el), many = !!S.clsScope || (S.simScope === 'all' && !!s.similar?.length && !S.multi.length);
+      h += `<div class="selRow"><b class="selName">${esc(labelOf(el))}</b>${opts.length || s.similar?.length ? `<button class="selScope${many ? ' on' : ''}" data-act="clsMenu" title="Which elements this changes" aria-haspopup="menu">${ico('dup', 14)}${ico('chev', 10)}</button>` : ''}</div>`;
+    }
+    h += pg ? `<div class="sec head"><p class="scLine">Changes apply to <b>the whole page</b></p></div>` : headIn.trim() ? `<div class="sec head">${headIn}</div>` : '';
     if (!inf) h += `<div class="sec"><span class="note">Reading code…</span></div>`;
     else if (inf.offline) { h += `<div class="sec"><span class="note">Reconnecting to your app…</span></div>`; clearTimeout(S.infoRetry); S.infoRetry = setTimeout(() => { if (S.sel) loadInfo(); }, 2000); }
     else if (inf.error) h += `<div class="sec"><span class="note warn">${esc(inf.error)}</span></div>`;
@@ -2002,7 +2010,14 @@
     }
   }
   // The label on the canvas names the kind of element only (Heading, Button, Card); the panel has the rest.
-  const labelOf = (el) => kindOf(el);
+  // The canvas tag names the element as it is in the code: h1, p, img, section… and components by their own name.
+  const labelOf = (el) => { const n = el.getAttribute('data-kerf-n') || ''; return useOf(el) && /^[A-Z]/.test(n) ? n : el.tagName.toLowerCase(); };
+  // Elements on this page that share a class with the selection, for "All 15 .mt-4" (one per place in the code).
+  const clsGroup = (cls) => (D && cls ? [...D.querySelectorAll('.' + CSS.escape(cls))].filter((x) => pick(x) === x) : []);
+  function clsOptions(el) {
+    const own = [...el.classList].filter((c) => !c.includes(':') && !c.startsWith('kerf'));
+    return own.map((c) => [c, clsGroup(c).length]).filter(([, n]) => n > 1).sort((a, b) => a[1] - b[1]).slice(0, 6);
+  }
   // What Tovi is working on, shown like a selection in Tovi's pink: an outline per element (a card, a heading, a
   // section) with a tag naming it and what Tovi is doing ("Pricing · Reviewing"). States: scan (Diagnose reviewing
   // it, a slow light sweep), look (thinking about it, outline only), edit (changing it now, a pulse), done (a check).
@@ -2061,7 +2076,7 @@
       if (dim.textContent !== t) dim.textContent = t;
       $('sel').classList.toggle('comp', !!(useOf(S.sel.el) && /^[A-Z]/.test(S.sel.el.getAttribute('data-kerf-n') || '')));
     }
-    const sib = edit && S.sel && S.scope !== 'here' ? [...(S.sel.repeat > 1 ? [...sameLoc(S.sel.el)].filter((x) => x !== S.sel.el && (S.scope !== 'variant' || x.className === S.sel.el.className)) : []), ...(S.simScope === 'all' && picking() ? (S.sel.similar || []) : [])].slice(0, 60) : [];
+    const sib = edit && S.sel && S.clsScope ? clsGroup(S.clsScope).filter((x) => x !== S.sel.el).slice(0, 60) : edit && S.sel && S.scope !== 'here' ? [...(S.sel.repeat > 1 ? [...sameLoc(S.sel.el)].filter((x) => x !== S.sel.el && (S.scope !== 'variant' || x.className === S.sel.el.className)) : []), ...(S.simScope === 'all' && picking() ? (S.sel.similar || []) : [])].slice(0, 60) : [];
     pool($('sibs'), sib.length, 'sib').forEach((b, i) => place(b, sib[i] || null, null));
     const aEls = D ? (S.amber || []).flatMap((loc) => [...D.querySelectorAll(q(loc))]).slice(0, 60) : [];
     pool($('amb'), aEls.length, 'amber').forEach((b, i) => place(b, aEls[i] || null, null));
@@ -2277,6 +2292,17 @@
       case 'toastClose': $('toast').hidden = true; break;
       case 'scope': S.scope = v; S.cpick = S.cp = null; renderPanel(); break;
       case 'scopeMenu': scopeMenu(v, a); break;
+      case 'clsMenu': {
+        const s = S.sel; if (!s) break;
+        const r = a.getBoundingClientRect();
+        const one = !S.clsScope && !(S.simScope === 'all' && s.similar?.length);
+        openMenu([
+          { label: 'This element only', on: one, run: () => { S.clsScope = null; S.simScope = 'one'; renderPanel(); } },
+          ...(s.similar?.length ? [{ num: s.similar.length + 1, label: `All ${s.similar.length + 1} look-alikes`, on: !S.clsScope && S.simScope === 'all', run: () => { S.clsScope = null; S.simScope = 'all'; renderPanel(); } }] : []),
+          ...clsOptions(s.el).map(([c, k]) => ({ num: k, label: `All ${k} .${c}`, on: S.clsScope === c, run: () => { S.clsScope = c; renderPanel(); } })),
+        ], { x: r.right - 240, y: r.bottom + 6 });
+        break;
+      }
       case 'srcScope': S.srcScope = v; renderPanel(); break;
       case 'sizeOnly': S.sizeOnly[S.device] = v === 'true'; renderPanel(); break;
       case 'reveal': S.reveal = { el: S.sel?.el, ...(S.reveal?.el === S.sel?.el ? S.reveal : {}), [v]: true }; renderPanel(); break;
