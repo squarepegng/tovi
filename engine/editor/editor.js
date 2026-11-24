@@ -1088,8 +1088,13 @@
         <span class="crumbs"><span class="proj" title="${esc(p.repo || p.name || '')}">${esc(String(p.name || 'Tovi').split('/').pop())}</span><span class="sep">/</span><button class="pageBtn" data-act="pagesMenu" title="Pages" aria-haspopup="menu">${esc(pageName(S.path))}${ico('chev', 10)}</button></span>
         <button class="icon${S.layersOpen && S.mode === 'edit' ? ' on' : ''}" data-act="layersToggle" title="Side panel: Chat and Layers (⇧\\)" aria-label="Show or hide the side panel" ${S.mode === 'edit' ? '' : 'disabled'}>${ico('sidebar', 16)}</button>`;
     // The top bar's centre: screen size (Desktop / Tablet / Phone) and Present, always in reach.
-    $('topC').innerHTML = `<button class="icon${$('vpPop') && !$('vpPop').hidden ? ' on' : ''}" data-act="vpPop" title="Preview settings" aria-label="Preview settings" aria-haspopup="dialog">${ico('devices', 16)}</button>
-      <button class="icon" data-act="present" title="Present the app" aria-label="Present">${ico('play', 15)}</button>`;
+    // Top bar centre: what you're previewing (named, so it's clear at a glance) and comments, then Present apart.
+    const vpName = mockOn() ? MOCKS[S.vDev].name : S.vw ? `${S.vw} × ${S.vh || Math.round($('frameBox')?.offsetHeight || 0)}` : DEV_LABEL[S.device];
+    const openCmts = (S.comments || []).filter((c) => !c.resolved && c.page === (S.path || '/')).length;
+    $('topC').innerHTML = `<button class="tcBtn${$('vpPop') && !$('vpPop').hidden ? ' on' : ''}" data-act="vpPop" title="Screen size and device · Preview settings" aria-label="Preview settings: ${esc(vpName)}" aria-haspopup="dialog">${ico(mockOn() && MOCKS[S.vDev].kind === 'phone' ? 'mobile' : S.device === 'desktop' ? 'desktop' : S.device, 14)}<span>${esc(vpName)}</span>${ico('chev', 10)}</button>
+      <button class="tcBtn${S.tool === 'comment' ? ' on' : ''}" data-act="tool" data-v="comment" title="Comments · C" aria-label="Comments${openCmts ? `, ${openCmts} open` : ''}" aria-pressed="${S.tool === 'comment'}">${ico('comment', 14)}${openCmts ? `<span class="tcN">${openCmts}</span>` : ''}</button>
+      <span class="tcDiv" aria-hidden="true"></span>
+      <button class="tcBtn" data-act="present" title="Present the app" aria-label="Present">${ico('play', 13)}<span>Present</span></button>`;
     $('topR').innerHTML = `<button class="meAv" data-act="meMenu" title="${esc(S.me?.name || 'You')}" aria-label="You: ${esc(S.me?.name || 'You')}" aria-haspopup="menu"><span class="meImg">${meAvatar()}</span>${ico('chev', 10)}</button>
         <span class="sp"></span>
         <button class="icon${S.side === 'history' ? ' on' : ''}" data-act="history" title="Version history" aria-label="Version history">${ico('history', 16)}${S.versions.versions.length ? '<i class="badgeDot"></i>' : ''}</button>
@@ -1445,8 +1450,6 @@
       </div>
       <span class="div"></span>
       <button class="tb" data-act="insertMenu" aria-label="Add element">${ico('plus', 24)}${tip(S.tool === 'select' ? 'Add element' : 'Add element (switches to Select)', 'I')}</button>
-      <button class="tb${S.tool === 'comment' ? ' on' : ''}" data-act="tool" data-v="comment" aria-label="Comment">${ico('comment', 21)}${tip('Comment', 'C')}</button>
-      <span class="div"></span>
       <button class="tb${S.tool === 'annotate' ? ' on' : ''}" data-act="tool" data-v="annotate" aria-label="Mark for Tovi">${ico('markAI', 24)}${tip('Mark for Tovi', 'A')}</button>
       <button class="tb${S.diagnosing ? ' busy' : ''}" data-act="diagnose" aria-label="Diagnose">${ico('diag', 24)}${S.notes.some((x) => x.by === 'tovi') ? '<i class="badgeDot tovi" style="box-shadow:0 0 0 2px var(--raised)"></i>' : ''}${tip(S.diagnosing ? 'Tovi is reviewing…' : 'Diagnose: find what to fix')}</button>
       <span class="div"></span>
@@ -4021,7 +4024,7 @@
     pop.style.transform = `translate(${x}px,${y}px) scale(${1 / z})`;
   }
   let cmtT = null;
-  const saveComments = () => { clearTimeout(cmtT); cmtT = setTimeout(() => api('/comments', { comments: S.comments }).then((r) => { if (Array.isArray(r?.comments)) S.comments = r.comments; }).catch((e) => toast(e.message, '', true)), 200); };
+  const saveComments = () => { setTimeout(renderTop, 0); clearTimeout(cmtT); cmtT = setTimeout(() => api('/comments', { comments: S.comments }).then((r) => { if (Array.isArray(r?.comments)) S.comments = r.comments; }).catch((e) => toast(e.message, '', true)), 200); };
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   document.addEventListener('input', (e) => { if (e.target.id !== 'cmtIn') return; const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; t.form.querySelector('.cmtSend').disabled = !t.value.trim(); });
   document.addEventListener('keydown', (e) => { if (e.target.id === 'cmtIn' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); } });
@@ -4052,7 +4055,7 @@
     if (act === 'delete' && !b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); b.title = 'Click again to delete this thread'; return; }
     if (act === 'delete') { const i = S.comments.indexOf(c); S.comments.splice(i, 1); S.cmtOpen = null; saveComments(); renderMarks(); }
   });
-  api('/comments').then((r) => { S.comments = r.comments || []; renderMarks(); }).catch(() => {});
+  api('/comments').then((r) => { S.comments = r.comments || []; renderMarks(); renderTop(); }).catch(() => {});
   function renderAI() {
     renderAsk();
     renderMarks();
