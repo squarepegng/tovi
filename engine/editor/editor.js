@@ -516,16 +516,16 @@
   addEventListener('resize', placeCoach);
   document.addEventListener('transitionend', (e) => { if (e.target?.id === 'bar') placeCoach(); });
   const coachEnd = () => { try { localStorage.setItem('kerf.coach', 'done'); } catch {} $('coach')?.remove(); };
-  async function select(el) {
+  async function select(el, { page = false } = {}) {
     S.srcScope = 'key';
     S.iconQ = null;
     closeIconPop?.();
     if (!el) { S.multi = []; S.sel = null; S.cpick = S.cp = null; renderPanel(); renderLayers(); chatCtx(); return; }
-    if (coachAt() === 0) coach(1);
-    S.pageSel = false;
+    if (coachAt() === 0 && !page) coach(1);
+    S.pageSel = page;
     const list = [...sameLoc(el)], prev = S.sel;
     S.ctxOff = false;
-    S.sel = { el, def: defOf(el), use: useOf(el), idx: Math.max(0, list.indexOf(el)), repeat: list.length, defInfo: null, useInfo: null, path: pathOf(el) };
+    S.sel = { el, def: defOf(el), use: useOf(el), idx: Math.max(0, list.indexOf(el)), repeat: list.length, defInfo: null, useInfo: null, path: pathOf(el), page };
     // "This one" / "Only here" is a choice for one element: a new selection starts from the default again
     // (all copies, every look-alike), so edits keep reaching every copy unless you choose otherwise.
     if (!prev || prev.def !== S.sel.def || prev.use !== S.sel.use) {
@@ -554,10 +554,10 @@
     return t ? `${n} “${t.length > 28 ? t.slice(0, 27) + '…' : t}”` : n;
   }
   // The chat talks about the selection unless the designer removed it from the chip (then: the whole screen).
-  const useSel = () => !!S.sel && !S.ctxOff;
+  const useSel = () => !!S.sel && !S.ctxOff && !S.sel.page;
   function ctxChip() {
     if (useSel()) return `<span class="kcCtx" title="Tovi looks at this. Remove it to ask about the whole screen.">${ico('frame', 12)}<span class="kcCtxT">${esc(ctxName(S.sel.el))}</span><button type="button" class="kcCtxX" data-act2="ctxOff" aria-label="Ask about the whole screen instead">${ico('x', 10)}</button></span>`;
-    return `<span class="kcCtx" title="Tovi looks at the whole screen">${ico('desktop', 12)}Whole screen</span>${S.sel ? `<button type="button" class="kcCtxAdd" data-act2="ctxOn" title="Ask about ${esc(ctxName(S.sel.el))} instead">${ico('plus', 11)}Selection</button>` : ''}`;
+    return `<span class="kcCtx" title="Tovi looks at the whole screen">${ico('desktop', 12)}Whole screen</span>${S.sel && !S.sel.page ? `<button type="button" class="kcCtxAdd" data-act2="ctxOn" title="Ask about ${esc(ctxName(S.sel.el))} instead">${ico('plus', 11)}Selection</button>` : ''}`;
   }
   function chatCtx() {
     const c = document.querySelector('#lbody .kcTop');
@@ -1701,16 +1701,39 @@
     return '';
   }
   const tabsHTML = () => '';
+  // The page's top-level pieces (header, main, footer…): tagged elements with no tagged element around them.
+  const pageTops = () => (D ? [...D.querySelectorAll('[data-kerf],[data-kerf-use]')].filter((e) => !e.parentElement?.closest('[data-kerf],[data-kerf-use]')) : []);
+  // The page's outer frame, when the app has one wrapper around everything. Many apps don't (a fragment of
+  // header, main and footer): then there's no single element in the code that is "the page".
+  const pageRoot = () => { const t = pageTops(); return t.length === 1 ? t[0] : null; };
+  // Desktop selected with no single page frame: the screen size, the page's sections to jump into, its colours.
+  function pagePanelHTML() {
+    const tops = pageTops();
+    // Drawn before the page has finished loading: look again shortly (a few times at most).
+    if (!tops.length && (S.pgTries = (S.pgTries || 0) + 1) <= 10) setTimeout(() => { if (!S.sel) renderPanel(); }, 500);
+    if (tops.length) S.pgTries = 0;
+    return `<div class="sec head pgHead"><span class="pgT">${ico(S.device, 14)}<b>${DEV_LABEL[S.device]}</b></span><span class="note">The whole page. Pick a section to edit it.</span></div>
+      <div class="sec"><span class="secT">Screen size</span><div class="seg pgSeg">${Object.keys(DEVICES).map((d) => `<button data-act="device" data-v="${d}" class="${S.device === d ? 'on' : ''}" title="${esc(devRange(d))}">${ico(d, 12)}${DEV_LABEL[d]}</button>`).join('')}</div></div>
+      ${tops.length ? `<div class="sec"><span class="secT">Sections</span><div class="pgRows">${tops.map((el, i) => `<button class="pgRow" data-act="pickTop" data-v="${i}">${ico(layerIcon(el), 14)}<span>${esc(dName(el))}</span></button>`).join('')}</div></div>` : ''}`;
+  }
   function renderPanel(focusChat) {
     const p = $('panel');
     // While interacting, the panel goes away and the app takes its space.
     const was = p.hidden;
     p.hidden = !(S.mode === 'edit' || S.side === 'history') || (S.tool === 'interact' && S.side !== 'history');
     if (p.hidden !== was) setTimeout(applyDevice, 0);
-    $('devLabel')?.classList.toggle('on', !!S.pageSel && !S.sel);
+    $('devLabel')?.classList.toggle('on', !!S.sel?.page || (!!S.pageSel && !S.sel));
     if (p.hidden) return;
     if (S.side === 'history') { p.innerHTML = historyHTML(); return; }
     const s = S.sel;
+    if (!s && S.mode === 'edit' && S.tool !== 'interact' && D) {
+      const root = pageRoot();
+      if (root) { select(root, { page: true }); return; }
+      S.pageSel = true;
+      $('devLabel')?.classList.add('on');
+      p.innerHTML = `<div class="scroll">${pagePanelHTML()}${paletteHTML()}</div>`;
+      return;
+    }
     if (!s) {
       // Nothing selected: say how to start, then the app's design system. Page, screen size and shortcuts already
       // live in the left header, the canvas label and the ? button, so they aren't repeated here.
@@ -1730,7 +1753,7 @@
       ${S.multi.length ? `<span class="note">+${S.multi.length} more selected: changes apply to all ${S.multi.length + 1}.</span>` : ''}
       ${s.repeat > 1 && S.scope !== 'here' && !s.defInfo?.cva ? `<span class="note">Repeated ×${s.repeat} by the same code: edits apply to all of them.</span>` : ''}
 `;
-    let h = headIn.trim() ? `<div class="sec head">${headIn}</div>` : '';
+    let h = s.page ? `<div class="sec head pgHead"><span class="pgT">${ico(S.device, 14)}<b>${DEV_LABEL[S.device]}</b></span><span class="note">The whole page. Changes here apply to every screen size unless you choose otherwise.</span></div>` : headIn.trim() ? `<div class="sec head">${headIn}</div>` : '';
     if (!inf) h += `<div class="sec"><span class="note">Reading code…</span></div>`;
     else if (inf.offline) { h += `<div class="sec"><span class="note">Reconnecting to your app…</span></div>`; clearTimeout(S.infoRetry); S.infoRetry = setTimeout(() => { if (S.sel) loadInfo(); }, 2000); }
     else if (inf.error) h += `<div class="sec"><span class="note warn">${esc(inf.error)}</span></div>`;
@@ -2048,8 +2071,8 @@
     refind();
     const edit = S.mode === 'edit';
     place($('hov'), picking() && S.hover !== S.sel?.el ? S.hover : null, S.hover ? labelOf(S.hover) : '');
-    place($('sel'), edit ? S.sel?.el : null, S.sel ? labelOf(S.sel.el) : '');
-    if (edit && S.sel?.el?.isConnected) {
+    place($('sel'), edit && !S.sel?.page ? S.sel?.el : null, S.sel ? labelOf(S.sel.el) : '');
+    if (edit && S.sel?.el?.isConnected && !S.sel.page) {
       const r = S.sel.el.getBoundingClientRect(), dim = $('sel').querySelector('.dim');
       const t = `${Math.round(r.width)} × ${Math.round(r.height)}`;
       if (dim.textContent !== t) dim.textContent = t;
@@ -2159,7 +2182,7 @@
     renderAll();
   }
   frame.addEventListener('load', bindApp);
-  $('devLabel').addEventListener('click', () => { if (S.mode !== 'edit') return; if (S.tool !== 'select') setTool('select'); S.multi = []; select(null); S.pageSel = true; renderPanel(); });
+  $('devLabel').addEventListener('click', () => { if (S.mode !== 'edit') return; if (S.tool !== 'select') setTool('select'); S.multi = []; const root = pageRoot(); if (root) select(root, { page: true }); else { select(null); S.pageSel = true; renderPanel(); } });
   addEventListener('resize', () => { if (innerWidth < 900 && S.layersOpen) { S.layersOpen = false; renderLeft(); renderTop(); } });
 
   // Clicking outside a floating card closes it.
@@ -2200,8 +2223,7 @@
       else if (S.tool === 'annotate') setTool('select');
       else if (S.side === 'history') { S.side = 'design'; renderAll(); }
       else if (S.mode === 'edit' && S.multi.length) { S.multi = []; renderPanel(); }
-      else if (S.mode === 'edit' && S.sel) select(null);
-      else if (S.pageSel) { S.pageSel = false; renderPanel(); }
+      else if (S.mode === 'edit' && S.sel && !S.sel.page) select(null);
       else if (S.mode === 'preview') setMode('edit');
       else if (S.tool !== 'select') setTool('select');
       return;
@@ -2333,6 +2355,7 @@
         if ((+val('mT') || 0) !== (+val('mB') || 0)) { toast('Top and bottom are different. Type the same number in both to join them.'); break; }
         S.marSplit = S.marSplit === el ? null : el; renderPanel(); break;
       }
+      case 'pickTop': { const t = pageTops()[+v]; if (t) { t.scrollIntoView({ block: 'start' }); select(t); } break; }
       case 'deviceMenu': { const r = a.getBoundingClientRect(); openMenu([...Object.keys(DEVICES).map((d) => ({ label: DEV_LABEL[d], icon: d, sub: devRange(d), on: S.device === d, run: () => { S.device = d; S.zoom = 'fit'; applyDevice(); renderTop(); renderPanel(); } }))], { x: r.left, y: r.bottom + 6 }); break; }
       case 'zoom': setZoom(v); break;
       case 'kerfMenu': kerfMenu(below(a)); break;
@@ -4010,6 +4033,7 @@
     if (ok) S.multi = [];
   }
   async function deleteSelected() {
+    if (S.sel?.page) return;
     if (!S.multi.length) return structure({ type: 'delete' });
     const edits = [{ loc: structLoc(), structure: { type: 'delete' } }, ...S.multi.map((m) => ({ loc: locOf(m), structure: { type: 'delete' } }))];
     const r = await api('/ai/apply', { edits }).catch((e) => ({ error: e.message }));
@@ -4020,6 +4044,7 @@
     afterEdit(); renderPanel();
   }
   async function structure(op, { keepSel } = {}) {
+    if (S.sel?.page) { toast('That’s the whole page. Select something inside it first.', '', true); return false; }
     const loc = structLoc();
     if (!loc) { toast('Select an element first.', '', true); return false; }
     const before = pageBroken();
