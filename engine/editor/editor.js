@@ -883,8 +883,8 @@
     // Mobile
     ipduoC: { g: 'Mobile', kind: 'phone', name: 'iPhone Duo, Closed', w: 390, h: 844, r: 46, bz: 10, cut: 'hole', rt: [[230, 90]], colors: [['Space Black', '#2A2A2C'], ['Silver', '#D9D9DB']] },
     ipduoO: { g: 'Mobile', kind: 'phone', name: 'iPhone Duo, Open', w: 744, h: 936, r: 40, bz: 10, cut: 'holeR', crease: true, rt: [[230, 90]], colors: [['Space Black', '#2A2A2C'], ['Silver', '#D9D9DB']] },
-    ip18pro: { g: 'Mobile', kind: 'phone', name: 'iPhone 18 Pro', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: IP_L, rt: IP_R, colors: [['Silver', '#E2E3E4'], ['Deep Blue', '#2F3A52'], ['Cosmic Orange', '#D8743C'], ['Space Black', '#2C2C2E']] },
-    ip18promax: { g: 'Mobile', kind: 'phone', name: 'iPhone 18 Pro Max', w: 440, h: 956, r: 60, bz: 11, cut: 'island', l: [[160, 32], [220, 64], [300, 64]], rt: [[250, 104], [565, 66]], colors: [['Silver', '#E2E3E4'], ['Deep Blue', '#2F3A52'], ['Cosmic Orange', '#D8743C'], ['Space Black', '#2C2C2E']] },
+    ip18pro: { g: 'Mobile', kind: 'phone', name: 'iPhone 18 Pro', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: IP_L, rt: IP_R, colors: [['Black', '#2A2A2C'], ['Burgundy', '#5E2430'], ['Glacier', '#C9D6DE'], ['Silver', '#E2E3E4']] },
+    ip18promax: { g: 'Mobile', kind: 'phone', name: 'iPhone 18 Pro Max', w: 440, h: 956, r: 60, bz: 11, cut: 'island', l: [[160, 32], [220, 64], [300, 64]], rt: [[250, 104], [565, 66]], colors: [['Black', '#2A2A2C'], ['Burgundy', '#5E2430'], ['Glacier', '#C9D6DE'], ['Silver', '#E2E3E4']] },
     ip17: { g: 'Mobile', kind: 'phone', name: 'iPhone 17', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: IP_L, rt: IP_R, colors: [['Black', '#2B2B2D'], ['White', '#F1F0EC'], ['Lavender', '#D6CCEA'], ['Sage', '#B7C3AD'], ['Mist Blue', '#B5C7D9']] },
     ip16pro: { g: 'Mobile', kind: 'phone', name: 'iPhone 16 Pro', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: IP_L, rt: IP_R, colors: [['Black Titanium', '#3B3B3D'], ['White Titanium', '#E9E7E1'], ['Natural Titanium', '#BDB5A8'], ['Desert Titanium', '#BFA38C']] },
     ip16: { g: 'Mobile', kind: 'phone', name: 'iPhone 16', w: 393, h: 852, r: 53, bz: 12, cut: 'island', l: IP_L, rt: [[235, 96], [515, 60]], colors: [['Black', '#2E2E30'], ['White', '#F1F1EC'], ['Pink', '#F3C3DA'], ['Teal', '#A6D1CC'], ['Ultramarine', '#8C9CEB']] },
@@ -899,8 +899,8 @@
     androidx: { g: 'Tablet', kind: 'tablet', name: 'Android Expanded', w: 1280, h: 800, r: 16, bz: 22, cut: 'cam', tp: [[1000, 60]], colors: [['Graphite', '#3A3A3C'], ['Silver', '#D4D4D6']] },
     // Desktop
     mbair: { g: 'Desktop', kind: 'laptop', name: 'MacBook Air', w: 1280, h: 832, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Midnight', '#2E3441'], ['Starlight', '#E2D9CC'], ['Space Grey', '#7D7E82'], ['Silver', '#D6D7D9']] },
-    mbp14: { g: 'Desktop', kind: 'laptop', name: 'MacBook Pro 14"', w: 1512, h: 982, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Space Black', '#2C2C2E'], ['Silver', '#D6D7D9']] },
-    mbp16: { g: 'Desktop', kind: 'laptop', name: 'MacBook Pro 16"', w: 1728, h: 1117, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Space Black', '#2C2C2E'], ['Silver', '#D6D7D9']] },
+    mbp14: { g: 'Desktop', kind: 'laptop', name: 'MacBook Pro 14"', w: 1512, h: 982, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Silver', '#D6D7D9'], ['Space Gray', '#6E6F73']] },
+    mbp16: { g: 'Desktop', kind: 'laptop', name: 'MacBook Pro 16"', w: 1728, h: 1117, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Silver', '#D6D7D9'], ['Space Gray', '#6E6F73']] },
     tv: { g: 'Desktop', kind: 'tv', name: 'TV', w: 1920, h: 1080, r: 0, bz: 14, R: 8, colors: [['Black', '#1A1A1B'], ['Silver', '#BFBFC1']] },
   };
   S.vDev = null; S.vLand = false;
