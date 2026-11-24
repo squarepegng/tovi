@@ -1732,3 +1732,11 @@ aside.side.r{border-left-color:var(--chromeLine)}
 .selScope.on{background:color-mix(in srgb,var(--sel) 28%,transparent);color:var(--ink)}
 .miN{display:inline-block;min-width:22px;margin-right:6px;font-weight:600;font-variant-numeric:tabular-nums}
 #canvas.bleed{background-image:none;overflow:hidden}
+/* A hidden panel's header joins a slim bar across the top of the canvas (like Figma's), so it pushes the site down
+   instead of floating over it. The bar matches the panel headers: same height, colour and hairline. */
+#body:has(.col>aside[hidden]) #stage,body.minUI #stage{padding-top:44px}
+#body:has(.col>aside[hidden]) #stage::before,body.minUI #stage::before{content:'';position:absolute;top:0;left:0;right:0;height:44px;background:var(--chrome);border-bottom:1px solid var(--chromeLine);z-index:15}
+.col:has(>aside[hidden])>.phd,body.minUI .col>.phd,#kerf .col:has(>aside[hidden])>#top,body.minUI #kerf .col>#top,
+:root[data-theme="light"] .col:has(>aside[hidden])>.phd,:root[data-theme="light"] #kerf .col:has(>aside[hidden])>#top{top:0;height:44px;padding:0 8px;border-radius:0;background:transparent;box-shadow:none}
+.col.l:has(>aside[hidden])>.phd,body.minUI .col.l>.phd,#kerf .col.l:has(>aside[hidden])>#top,body.minUI #kerf .col.l>#top{left:0}
+.col.r:has(>aside[hidden])>.phd,body.minUI .col.r>.phd{right:0}

@@ -1134,7 +1134,8 @@
     if (!c) return;
     // Room for the frame's name above it and a margin below, like an artboard.
     // With the left panel hidden its header floats over the canvas's top-left, so the frame starts lower.
-    const floatL = $('layers').hidden || document.body.classList.contains('minUI'), top0 = floatL ? 84 : 44;
+    // A hidden panel's header now sits in a bar above the canvas, so the frame never needs extra room for it.
+    const top0 = 44;
     const aw = Math.max(80, c.clientWidth - 48), ah = Math.max(80, c.clientHeight - 20 - top0);
     let zFit, w, z, h, left, top = top0;
     $('devLabel').style.top = top0 - 24 + 'px';
