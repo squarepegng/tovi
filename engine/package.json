@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "node bin/kerf.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "TOVI_LOG_DIR=\"${TMPDIR:-/tmp}/tovi-test-logs\" node --test test/*.test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",

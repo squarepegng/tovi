@@ -9,7 +9,9 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 export const KERF_DIR = () => path.join(os.homedir(), 'Kerf');
-const LOG_DIR = () => path.join(KERF_DIR(), 'logs');
+// TOVI_LOG_DIR moves the log elsewhere (the test run uses a throwaway folder, so its made-up failures never land
+// in the real log).
+const LOG_DIR = () => process.env.TOVI_LOG_DIR || path.join(KERF_DIR(), 'logs');
 import { readEnvFile } from './env.mjs';
 const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../package.json'), 'utf8')).version; } catch { return '0.0.0'; } })();
 
