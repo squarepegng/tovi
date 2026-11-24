@@ -1871,3 +1871,14 @@ aside.side.r{border-left-color:var(--chromeLine)}
 #stage>.topC .tcBtn>span{max-width:160px;overflow:hidden;text-overflow:ellipsis}
 #stage>.topC .tcN{min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#B9A2F2;color:#150F22;font:600 10px/16px var(--ui);text-align:center}
 #stage>.topC .tcDiv{width:1px;height:16px;margin:0 6px;background:var(--chromeLine)}
+/* Foldable details: the hinge spine down a closed Duo's left side (layered metal bands), the hinge marks on an open
+   Duo's top and bottom edges, and a larger camera hole in the cover screen's corner. TV: two angled feet. */
+#devMock .mSpine{position:absolute;border-radius:6px 0 0 6px;background:linear-gradient(90deg,color-mix(in srgb,var(--mc) 70%,#000) 0%,color-mix(in srgb,var(--mc) 85%,#fff) 18%,var(--mc) 34%,#0b0c10 36%,#0b0c10 62%,color-mix(in srgb,var(--mc) 80%,#000) 64%,#08090c 100%);box-shadow:inset -1px 0 0 rgba(255,255,255,.06)}
+#devMock .mHingeT,#devMock .mHingeB{position:absolute;width:20px;height:3px;border-radius:2px;background:color-mix(in srgb,var(--mc) 50%,#fff);opacity:.7}
+#devMock .mHingeT{top:0}
+#devMock .mHingeB{bottom:0}
+#devTop .mHole.big{width:24px;height:24px;margin-left:0;box-shadow:0 0 0 2px rgba(0,0,0,.4)}
+#devTop .mHole.big .mLens{width:10px;height:10px;margin:-5px 0 0 -5px;left:50%}
+#devMock .mLeg{position:absolute;width:10px;border-radius:3px;background:linear-gradient(90deg,color-mix(in srgb,var(--mc) 60%,#000),color-mix(in srgb,var(--mc) 85%,#fff),color-mix(in srgb,var(--mc) 60%,#000));transform-origin:50% 0}
+#devMock .mLeg.l{transform:rotate(38deg)}
+#devMock .mLeg.r{transform:rotate(-38deg)}
