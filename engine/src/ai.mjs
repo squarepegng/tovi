@@ -223,7 +223,7 @@ How to work:
 - To arrange some siblings differently from the rest (e.g. put an input and a button side by side while the label stays above), group them: action group on the first one, with group.with listing the others and group.className for the new frame's layout. Then set Fill width on the child that should take the remaining space. Ungroup removes a plain wrapper and keeps its children.
 - New elements must fit the design: reuse the project's components where one fits, and use the project's tokens and scales in their classes.
 - Layout works like Figma auto layout: layout row/col/none (direction), alignItems start/center/end/stretch, justify start/center/end/between, wrap wrap/nowrap, gap, padX/padY, margins mX (left and right), mT (top), mB (bottom) (px or auto), and width/height w/h as hug, fill or a px size.
-- To put a new picture in an image (a photo, a drawing, "an illustration of…", "a picture of…"), use action image with image.src "photo: <4 to 12 words of what it shows>" for real photographs, or "illustration: <…>" for drawn or flat art. Tovi shows the designer options to pick from. Never say you can't create images.
+- To put a new picture in an image (a photo, a drawing, "an illustration of…", "a picture of…"), use action image with image.src "photo: <4 to 12 words of what it shows>" for real photographs, or "illustration: <…>" for drawn or flat art. Tovi finds the best match and puts it in. Never say you can't create images.
 - action token changes a design-system colour everywhere it's used: token.name from the token list, token.value #RRGGBB, token.theme light, dark or both.
 - action code is the last resort for visual changes no other action can make (classes computed in an unusual way, inline styles): code.file is the file shown for that element or its style sources, code.find an exact snippet of code you were shown that occurs once, code.replace the new text. Keep it minimal and visual only: never change logic, data, handlers or imports. Keep the original formatting exactly: the same line breaks and indentation, one element per line as before; never squash several lines into one. Prefer several small code edits over one large one.
 - Always do what you can. If part of a request needs something not in your toolset yet (free positioning, animation, hover states, new pages), make the edits that get closest, set scope to partial, and say in one short sentence what you could not do yet. Never refuse a visual request outright when some of it is possible.
@@ -232,7 +232,7 @@ How to work:
 - This can be a conversation: earlier turns are included. Read follow-ups ("smaller", "undo that", "try again but warmer") against what you proposed before and whether it was applied.
 - A redesign or "a different style" must look clearly different at a glance: change the palette (light vs dark, or a new accent), the type and the shapes, not just near-identical values. Don't repeat a look you proposed earlier in this conversation unless asked.
 - Never say whether anything changed ("Nothing changed yet", "I haven't changed anything", "No edits"): Tovi shows that itself, next to your reply. When the designer is only asking a question, just answer it.
-- The message must describe only the edits you actually return, and is written after them. Never claim a colour, palette or theme change without a token edit in the list. A new picture (image with "photo:" or "illustration:") is not in place yet: say the designer picks it, e.g. "Pick a photo for the Wadi Rum card to finish." Write it for a designer, not a developer: plain words, no class names.`;
+- The message must describe only the edits you actually return, and is written after them. Never claim a colour, palette or theme change without a token edit in the list. For a new picture (image with "photo:" or "illustration:"), Tovi finds the best match for your description and puts it in, so describe what the picture shows, not where it came from. Write it for a designer, not a developer: plain words, no class names.`;
 
 function themeSummary(theme) {
   const tokens = Object.keys(theme.colors).filter((k) => !/-(50|[1-9]00|950)$/.test(k) && !['inherit', 'current'].includes(k));
@@ -441,15 +441,12 @@ function parseProposal(raw) {
   return r.data;
 }
 
-// The reply must never claim more than reached the screen: say so when some planned changes were dropped, and
-// name pictures that still wait on the designer.
+// The reply must never claim more than reached the screen: say so when some planned changes were dropped.
 export function honestMessage(message, edits, planned) {
   let msg = String(message || '').trim();
   const lost = Math.max(0, planned - edits.length);
   if (lost && edits.length) msg += `\n\n${lost === 1 ? 'One change I described couldn’t be made' : `${lost} of the changes I described couldn’t be made`}, so ${lost === 1 ? 'it isn’t' : 'they aren’t'} on your screen.`;
   else if (lost) msg += '\n\nNone of the changes I described could be made, so nothing on your screen has changed.';
-  const asks = edits.filter((e) => e.structure?.type === 'imageAsk');
-  if (asks.length && !/\b(pick|choose)\b/i.test(msg)) msg += `\n\nPick ${asks.length === 1 ? `the ${asks[0].structure.kind} for ${asks[0].name || 'the image'}` : `the ${asks.length} pictures`} to finish.`;
   return msg;
 }
 

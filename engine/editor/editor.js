@@ -3436,6 +3436,33 @@
     }
   }
 
+  // Pictures Tovi described: it finds the best match itself (the top Unsplash photo, or one drawing) and puts it in,
+  // like any other change. The designer can swap it from the image panel. Only if nothing is found does it ask.
+  async function autoPickImages(m) {
+    const asks = m.proposal.edits.filter((e) => e.structure?.type === 'imageAsk');
+    await Promise.all(asks.map(async (e) => {
+      const { kind, prompt, alt } = e.structure;
+      const r = D?.querySelector(q(e.loc))?.getBoundingClientRect?.();
+      const ratio = r?.width && r?.height ? r.width / r.height : 4 / 3;
+      try {
+        let src = null, credit = '', a = alt;
+        if (kind === 'photo') {
+          const o = ratio > 1.2 ? 'landscape' : ratio < 0.83 ? 'portrait' : 'squarish';
+          const x = (await api('/images/photos?q=' + encodeURIComponent(prompt) + '&orientation=' + o)).photos?.[0];
+          if (!x) return;
+          src = x.url; a = alt || x.alt; credit = x.credit?.name ? `Photo by ${x.credit.name} on Unsplash` : '';
+          api('/images/photo-used', { download: x.download }).catch(() => {});
+        } else {
+          const x = (await api('/images/illustrate', { prompt, width: 1200, height: Math.round(1200 / ratio), theme: aiContext().theme || 'light', count: 1 })).options?.[0];
+          if (!x) return;
+          const slug = prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'illustration';
+          src = (await api('/upload', { name: `${slug}.svg`, data: btoa(unescape(encodeURIComponent(x.svg))) }))?.src;
+          a = alt || x.title;
+        }
+        if (src) e.structure = { type: 'image', src, alt: a || '', ...(credit ? { credit } : {}), kind, prompt, preview: src };
+      } catch { /* nothing found: the designer chooses, as before */ }
+    }));
+  }
   async function runAI(text, targets, where, shown, followUp, atts = [], autoApply = where !== 'notes', opts = {}) {
     text = String(text || '').trim() || (atts.length ? 'Use the attached image.' : '');
     if (!text || (S.card?.busy && !opts.review)) return;
@@ -3456,6 +3483,7 @@
       m.proposal = await api('/ai', { request: opts.review ? opts.review : text, light: !!opts.review, fast: !opts.review, targets, history, screen, focus, context: aiContext(), mode: m.mode, images: atts.map((a) => ({ name: a.name, media_type: a.type, data: a.data, orig: a.orig })) });
       S.amber = m.proposal.edits.filter((e) => e.structure?.type !== 'token').map((e) => e.loc);
       if (m.proposal.edits.some((e) => e.structure?.type === 'token') && !S.tokens) loadTokens();
+      await autoPickImages(m);
       if (!m.proposal.edits.length) m.status = m.proposal.ask ? 'ask' : 'info';
     } catch (e) { m.error = e.message; }
     m.busy = false;

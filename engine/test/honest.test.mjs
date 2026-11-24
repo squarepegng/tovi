@@ -16,8 +16,7 @@ test('a change that was dropped is owned up to', () => {
   assert.match(honestMessage('New theme.', [], 2), /nothing on your screen has changed/);
 });
 
-test('a picture still waiting on the designer is named as to do', () => {
+test('a picture Tovi will find is not turned into a to-do for the designer', () => {
   const ask = [{ loc: 'b', name: 'Wadi Rum card', structure: { type: 'imageAsk', kind: 'photo' } }];
-  assert.match(honestMessage('Swapped in a desert night photo.', ask, 1), /Pick the photo for Wadi Rum card to finish/);
-  assert.equal(honestMessage('Pick a photo for the Wadi Rum card.', ask, 1), 'Pick a photo for the Wadi Rum card.');
+  assert.equal(honestMessage('A desert night photo for the Wadi Rum card.', ask, 1), 'A desert night photo for the Wadi Rum card.');
 });
