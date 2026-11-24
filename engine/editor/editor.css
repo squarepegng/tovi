@@ -833,9 +833,6 @@ body[data-tool="interact"] #ov .box.hov{display:none!important}
 .selHint{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;margin:12px;padding:20px 16px;border:1px dashed rgba(var(--hi),.12);border-radius:12px;color:var(--ink3);line-height:18px}
 .selHint b{color:var(--ink);font-weight:600;font-size:13px}
 .shIc{display:grid;place-items:center;width:36px;height:36px;margin-bottom:4px;border-radius:10px;background:rgba(var(--hi),.14);color:var(--blueTx)}
-.pgRow{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:26px;color:var(--ink3)}
-.pgRow span:last-child{color:var(--ink2)}
-.pgRow .linkBtn{align-self:auto}
 .keyList{display:flex;flex-direction:column;gap:2px}
 .keyList div{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:24px;color:var(--ink2)}
 .keyList .kbd{flex:0 0 auto}
@@ -1727,15 +1724,3 @@ aside.side.r{border-left-color:var(--chromeLine)}
 @keyframes coachIn{from{opacity:0;translate:0 6px;filter:blur(2px)}}
 @media (prefers-reduced-motion:reduce){#coach{animation:none}}
 
-/* The page frame selected (nothing else is): named like a frame in Figma, with the device's icon. */
-.pgHead{gap:4px}
-.pgT{display:flex;align-items:center;gap:6px;color:var(--ink);font-size:12px}
-.pgT svg{color:var(--ink2)}
-.pgT b{font-weight:600}
-.pgRows{display:flex;flex-direction:column;margin:0 -8px}
-.pgRow{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--ink);font:400 12px/16px var(--ui);text-align:left;cursor:pointer}
-.pgRow:hover{background:rgba(var(--hi),.06)}
-.pgRow svg{flex:0 0 auto;color:var(--ink2)}
-.pgRow span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pgRow .note{font-variant-numeric:tabular-nums}
-.pgSeg button{display:inline-flex;align-items:center;justify-content:center;gap:5px}

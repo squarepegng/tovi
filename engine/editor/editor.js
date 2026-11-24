@@ -526,6 +526,7 @@
     const list = [...sameLoc(el)], prev = S.sel;
     S.ctxOff = false;
     S.sel = { el, def: defOf(el), use: useOf(el), idx: Math.max(0, list.indexOf(el)), repeat: list.length, defInfo: null, useInfo: null, path: pathOf(el), page };
+    if (page) { S.sel.def = PAGE_LOC; S.sel.use = null; S.sel.repeat = 1; S.scope = 'all'; }
     // "This one" / "Only here" is a choice for one element: a new selection starts from the default again
     // (all copies, every look-alike), so edits keep reaching every copy unless you choose otherwise.
     if (!prev || prev.def !== S.sel.def || prev.use !== S.sel.use) {
@@ -636,7 +637,7 @@
     }
     s.defInfo = d;
     s.useInfo = u;
-    s.similar = similarOf(s.el);
+    s.similar = s.page ? [] : similarOf(s.el);
     renderPanel();
   }
   // After an edit the app re-renders and the element may be a new node: find it again.
@@ -1701,21 +1702,7 @@
     return '';
   }
   const tabsHTML = () => '';
-  // The page's top-level pieces (header, main, footer…): tagged elements with no tagged element around them.
-  const pageTops = () => (D ? [...D.querySelectorAll('[data-kerf],[data-kerf-use]')].filter((e) => !e.parentElement?.closest('[data-kerf],[data-kerf-use]')) : []);
-  // The page's outer frame, when the app has one wrapper around everything. Many apps don't (a fragment of
-  // header, main and footer): then there's no single element in the code that is "the page".
-  const pageRoot = () => { const t = pageTops(); return t.length === 1 ? t[0] : null; };
-  // Desktop selected with no single page frame: the screen size, the page's sections to jump into, its colours.
-  function pagePanelHTML() {
-    const tops = pageTops();
-    // Drawn before the page has finished loading: look again shortly (a few times at most).
-    if (!tops.length && (S.pgTries = (S.pgTries || 0) + 1) <= 10) setTimeout(() => { if (!S.sel) renderPanel(); }, 500);
-    if (tops.length) S.pgTries = 0;
-    return `<div class="sec head pgHead"><span class="pgT">${ico(S.device, 14)}<b>${DEV_LABEL[S.device]}</b></span><span class="note">The whole page. Pick a section to edit it.</span></div>
-      <div class="sec"><span class="secT">Screen size</span><div class="seg pgSeg">${Object.keys(DEVICES).map((d) => `<button data-act="device" data-v="${d}" class="${S.device === d ? 'on' : ''}" title="${esc(devRange(d))}">${ico(d, 12)}${DEV_LABEL[d]}</button>`).join('')}</div></div>
-      ${tops.length ? `<div class="sec"><span class="secT">Sections</span><div class="pgRows">${tops.map((el, i) => `<button class="pgRow" data-act="pickTop" data-v="${i}">${ico(layerIcon(el), 14)}<span>${esc(dName(el))}</span></button>`).join('')}</div></div>` : ''}`;
-  }
+  const PAGE_LOC = 'page:body';
   function renderPanel(focusChat) {
     const p = $('panel');
     // While interacting, the panel goes away and the app takes its space.
@@ -1726,14 +1713,9 @@
     if (p.hidden) return;
     if (S.side === 'history') { p.innerHTML = historyHTML(); return; }
     const s = S.sel;
-    if (!s && S.mode === 'edit' && S.tool !== 'interact' && D) {
-      const root = pageRoot();
-      if (root) { select(root, { page: true }); return; }
-      S.pageSel = true;
-      $('devLabel')?.classList.add('on');
-      p.innerHTML = `<div class="scroll">${pagePanelHTML()}${paletteHTML()}</div>`;
-      return;
-    }
+    // Nothing selected in Edit: the page itself is selected (like a frame in Figma), and the panel shows its own
+    // type and colour with the same sections as any element.
+    if (!s && S.mode === 'edit' && S.tool !== 'interact' && D?.body) { select(D.body, { page: true }); return; }
     if (!s) {
       // Nothing selected: say how to start, then the app's design system. Page, screen size and shortcuts already
       // live in the left header, the canvas label and the ? button, so they aren't repeated here.
@@ -1753,19 +1735,20 @@
       ${S.multi.length ? `<span class="note">+${S.multi.length} more selected: changes apply to all ${S.multi.length + 1}.</span>` : ''}
       ${s.repeat > 1 && S.scope !== 'here' && !s.defInfo?.cva ? `<span class="note">Repeated ×${s.repeat} by the same code: edits apply to all of them.</span>` : ''}
 `;
-    let h = s.page ? `<div class="sec head pgHead"><span class="pgT">${ico(S.device, 14)}<b>${DEV_LABEL[S.device]}</b></span><span class="note">The whole page. Changes here apply to every screen size unless you choose otherwise.</span></div>` : headIn.trim() ? `<div class="sec head">${headIn}</div>` : '';
+    const pg = !!s.page;
+    let h = pg ? `<div class="sec head"><p class="scLine">Changes apply to <b>the whole page</b></p></div>` : headIn.trim() ? `<div class="sec head">${headIn}</div>` : '';
     if (!inf) h += `<div class="sec"><span class="note">Reading code…</span></div>`;
     else if (inf.offline) { h += `<div class="sec"><span class="note">Reconnecting to your app…</span></div>`; clearTimeout(S.infoRetry); S.infoRetry = setTimeout(() => { if (S.sel) loadInfo(); }, 2000); }
     else if (inf.error) h += `<div class="sec"><span class="note warn">${esc(inf.error)}</span></div>`;
     else if (!el.isConnected) h += `<div class="sec"><span class="note">This element isn’t on screen right now.</span></div>`;
     else {
-      h += imageSection(el);
-      if (el.tagName.toLowerCase() === 'svg') h += iconSection(el);
+      if (!pg) h += imageSection(el);
+      if (pg) {} else if (el.tagName.toLowerCase() === 'svg') h += iconSection(el);
       else h += propsSection(inf);
       if (inf.classKind === 'dynamic') h += `<div class="sec"><span class="note warn">${esc(inf.classReason)}</span></div>`;
-      if (inf.text?.editable) h += sec('Content', `<label class="inp area"><textarea data-text="1" rows="1" aria-label="Text">${esc(inf.text.value)}</textarea></label>`);
+      if (pg) {} else if (inf.text?.editable) h += sec('Content', `<label class="inp area"><textarea data-text="1" rows="1" aria-label="Text">${esc(inf.text.value)}</textarea></label>`);
       else if (isText(el)) h += sec('Content', `<span class="note">${esc(inf.text?.reason || '')}</span>`);
-      if (isText(el) || inf.text?.editable) {
+      if (pg || isText(el) || inf.text?.editable) {
         // next/font names fonts like "__geistSans_1e4310": show "Geist Sans".
         const fam = camelWords(cs(el).fontFamily.split(',')[0].replace(/["']/g, '').replace(/^_+/, '').replace(/_[0-9a-f]{4,}$/i, '').replace(/_Fallback.*$/, '')).replace(/^./, (c) => c.toUpperCase());
         const fw = val('fontWeight');
@@ -1780,7 +1763,7 @@
           <div class="r2"><div class="ibs">${[['left', 'alL'], ['center', 'alC'], ['right', 'alR']].map(([v, i]) => `<button class="ib${val('align') === v ? ' on' : ''}" data-act="set" data-p="align" data-v="${v}" title="Align ${v}">${ico(i)}</button>`).join('')}</div>${textStyleToggles()}</div>`);
         h += sec('Text color', colorRow('color', 'Text color'));
       }
-      h += layoutSections(el);
+      if (!pg) h += layoutSections(el);
       if (el.tagName.toLowerCase() === 'svg') {
         h += sec('Icon color', colorRow('color', 'Icon color'));
         h += sec('Appearance', `<div class="r2">${lf('Opacity', nf('opacity', 'opaSq', 'Opacity', '%'))}<span></span></div>`);
@@ -1798,17 +1781,17 @@
       // separately" toggle sits in the section header, like Paper's.
       const opaF = lf('Opacity', nf('opacity', 'opaSq', 'Opacity', '%'));
       const cornersBtn = showRadius ? `<button class="ib hbtn${indep ? ' on' : ''}" data-act="corners" title="Set each corner separately" aria-pressed="${!!indep}">${ico('corners')}</button>` : '';
-      h += sec('Appearance', showRadius ? `<div class="r2">${opaF}${lf('Corner radius', nf('radius', 'radAll', 'Corner radius'))}</div>
+      if (!pg) h += sec('Appearance', showRadius ? `<div class="r2">${opaF}${lf('Corner radius', nf('radius', 'radAll', 'Corner radius'))}</div>
         ${indep ? `<div class="r4">${nf('rTL', cornerIco(0), 'Top left')}${nf('rTR', cornerIco(90), 'Top right')}${nf('rBR', cornerIco(180), 'Bottom right')}${nf('rBL', cornerIco(270), 'Bottom left')}</div>` : ''}${clipRow(el)}` : `<div class="r2">${opaF}<span></span></div>`, cornersBtn);
       // On text, "Fill" sits right under "Text color" and means the box behind it: call it Background there.
-      const fillName = isTextOnly(el) ? 'Background' : 'Fill';
+      const fillName = pg ? 'Background' : isTextOnly(el) ? 'Background' : 'Fill';
       const hasImgFill = !!bgImgOf(el) && el.tagName.toLowerCase() !== 'img';
       const fillAct = hasFill ? hb('rmFill', 'minus', `Remove ${fillName.toLowerCase()}`) : hb(el.tagName.toLowerCase() === 'img' ? 'imgFillMenu' : 'addFill', 'plus', `Add ${fillName.toLowerCase()}`);
       h += sec(fillName, (hasImgFill ? imgFillRow(el) : '') + (hasFill ? fillBody(g, el) : ''), fillAct);
       const hasStroke = val('borderW') > 0;
-      h += sec('Stroke', hasStroke ? colorRow('borderC', 'Stroke color', 'rmStroke') + `<div class="r2">${lf('Width', nf('borderW', 'sw', 'Stroke width'))}<span></span></div>` : '', hasStroke ? hb('rmStroke', 'minus', 'Remove stroke') : hb('addStroke', 'plus', 'Add stroke'));
+      if (!pg) h += sec('Stroke', hasStroke ? colorRow('borderC', 'Stroke color', 'rmStroke') + `<div class="r2">${lf('Width', nf('borderW', 'sw', 'Stroke width'))}<span></span></div>` : '', hasStroke ? hb('rmStroke', 'minus', 'Remove stroke') : hb('addStroke', 'plus', 'Add stroke'));
       const sh = shadowOf();
-      h += sec('Effects', sh !== 'none' ? shadowBody() : '', sh !== 'none' ? hb('rmShadow', 'minus', 'Remove shadow') : hb('set', 'plus', 'Add shadow', 'sm', 'data-p="shadow"'));
+      if (!pg) h += sec('Effects', sh !== 'none' ? shadowBody() : '', sh !== 'none' ? hb('rmShadow', 'minus', 'Remove shadow') : hb('set', 'plus', 'Add shadow', 'sm', 'data-p="shadow"'));
     }
     const st = p.querySelector('.scroll')?.scrollTop || 0;
     // Redraws must never steal the field you're in: keep its focus, caret and what you've typed.
@@ -2182,7 +2165,7 @@
     renderAll();
   }
   frame.addEventListener('load', bindApp);
-  $('devLabel').addEventListener('click', () => { if (S.mode !== 'edit') return; if (S.tool !== 'select') setTool('select'); S.multi = []; const root = pageRoot(); if (root) select(root, { page: true }); else { select(null); S.pageSel = true; renderPanel(); } });
+  $('devLabel').addEventListener('click', () => { if (S.mode !== 'edit') return; if (S.tool !== 'select') setTool('select'); S.multi = []; if (D?.body) select(D.body, { page: true }); });
   addEventListener('resize', () => { if (innerWidth < 900 && S.layersOpen) { S.layersOpen = false; renderLeft(); renderTop(); } });
 
   // Clicking outside a floating card closes it.
@@ -2355,7 +2338,6 @@
         if ((+val('mT') || 0) !== (+val('mB') || 0)) { toast('Top and bottom are different. Type the same number in both to join them.'); break; }
         S.marSplit = S.marSplit === el ? null : el; renderPanel(); break;
       }
-      case 'pickTop': { const t = pageTops()[+v]; if (t) { t.scrollIntoView({ block: 'start' }); select(t); } break; }
       case 'deviceMenu': { const r = a.getBoundingClientRect(); openMenu([...Object.keys(DEVICES).map((d) => ({ label: DEV_LABEL[d], icon: d, sub: devRange(d), on: S.device === d, run: () => { S.device = d; S.zoom = 'fit'; applyDevice(); renderTop(); renderPanel(); } }))], { x: r.left, y: r.bottom + 6 }); break; }
       case 'zoom': setZoom(v); break;
       case 'kerfMenu': kerfMenu(below(a)); break;
