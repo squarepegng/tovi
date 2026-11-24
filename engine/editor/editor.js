@@ -856,7 +856,7 @@
   };
   // Icons: Lucide (lucide.dev, ISC licence) for everything common, Tovi's own drawings only for its special
   // field icons and marks. Every icon draws its lines at the same 1.25px on screen, whatever its size.
-  const LU = {"play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\" />","edit":"<path d=\"M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z\" /> <path d=\"M21 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6\" />","undo":"<path d=\"M9 14 4 9l5-5\" /> <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\" />","cursor":"<path d=\"M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z\" />","editFrame":"<path d=\"M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z\" /> <path d=\"M5 3a2 2 0 0 0-2 2\" /> <path d=\"M19 3a2 2 0 0 1 2 2\" /> <path d=\"M5 21a2 2 0 0 1-2-2\" /> <path d=\"M9 3h1\" /> <path d=\"M9 21h2\" /> <path d=\"M14 3h1\" /> <path d=\"M3 9v1\" /> <path d=\"M21 9v2\" /> <path d=\"M3 14v1\" />","tap":"<path d=\"M22 14a8 8 0 0 1-8 8\" /> <path d=\"M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2\" /> <path d=\"M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1\" /> <path d=\"M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10\" /> <path d=\"M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />","hand":"<path d=\"M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2\" /> <path d=\"M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2\" /> <path d=\"M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8\" /> <path d=\"M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />","task":"<path d=\"M13 5h8\" /> <path d=\"M13 12h8\" /> <path d=\"M13 19h8\" /> <path d=\"m3 17 2 2 4-4\" /> <path d=\"m3 7 2 2 4-4\" />","list":"<path d=\"M3 5h.01\" /> <path d=\"M3 12h.01\" /> <path d=\"M3 19h.01\" /> <path d=\"M8 5h13\" /> <path d=\"M8 12h13\" /> <path d=\"M8 19h13\" />","up":"<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","minus":"<path d=\"M5 12h14\" />","chev":"<path d=\"m6 9 6 6 6-6\" />","chevR":"<path d=\"m9 18 6-6-6-6\" />","alL":"<path d=\"M21 5H3\" /> <path d=\"M15 12H3\" /> <path d=\"M17 19H3\" />","alC":"<path d=\"M21 5H3\" /> <path d=\"M17 12H7\" /> <path d=\"M19 19H5\" />","alR":"<path d=\"M21 5H3\" /> <path d=\"M21 12H9\" /> <path d=\"M21 19H7\" />","corners":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" /> <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" /> <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" /> <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" />","opa":"<circle cx=\"15\" cy=\"9\" r=\"7\" /> <circle cx=\"9\" cy=\"15\" r=\"7\" />","comp":"<path d=\"M15.536 11.293a1 1 0 0 0 0 1.414l2.376 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z\" /> <path d=\"M2.297 11.293a1 1 0 0 0 0 1.414l2.377 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414L6.088 8.916a1 1 0 0 0-1.414 0z\" /> <path d=\"M8.916 17.912a1 1 0 0 0 0 1.415l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.415l-2.377-2.376a1 1 0 0 0-1.414 0z\" /> <path d=\"M8.916 4.674a1 1 0 0 0 0 1.414l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z\" />","frame":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />","text":"<path d=\"M12 4v16\" /> <path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\" /> <path d=\"M9 20h6\" />","spark":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" />","pen":"<path d=\"M13 21h8\" /> <path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />","pin":"<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" /> <circle cx=\"12\" cy=\"10\" r=\"3\" />","box":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />","circle":"<circle cx=\"12\" cy=\"12\" r=\"10\" />","arrow":"<path d=\"M13 5H19V11\" /> <path d=\"M19 5L5 19\" />","history":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" /> <path d=\"M12 7v5l4 2\" />","desktop":"<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" /> <line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" />","tablet":"<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\" ry=\"2\" /> <line x1=\"12\" x2=\"12.01\" y1=\"18\" y2=\"18\" />","mobile":"<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\" /> <path d=\"M12 18h.01\" />","branch":"<path d=\"M15 6a9 9 0 0 0-9 9V3\" /> <circle cx=\"18\" cy=\"6\" r=\"3\" /> <circle cx=\"6\" cy=\"18\" r=\"3\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","eye":"<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","dots":"<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />","gear":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","diag":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" /> <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" /> <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" /> <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" /> <path d=\"m16 16-1.9-1.9\" />","comment":"<path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\" />","addEl":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M8 12h8\" /> <path d=\"M12 8v8\" />","sidebar":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" />","trash":"<path d=\"M10 11v6\" /> <path d=\"M14 11v6\" /> <path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /> <path d=\"M3 6h18\" /> <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" />","dup":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />","rotate":"<path d=\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" />","swap":"<path d=\"M8 3 4 7l4 4\" /> <path d=\"M4 7h16\" /> <path d=\"m16 21 4-4-4-4\" /> <path d=\"M20 17H4\" />","image":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />","code":"<path d=\"m16 18 6-6-6-6\" /> <path d=\"m8 6-6 6 6 6\" />","search":"<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />","heading":"<path d=\"M18 20V4\" /> <path d=\"M6 12H18\" /> <path d=\"M6 20V4\" />","button":"<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\" />","zin":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","clip":"<path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\" />","mic":"<path d=\"M12 19v3\" /> <path d=\"M19 10v2a7 7 0 0 1-14 0v-2\" /> <rect x=\"9\" y=\"2\" width=\"6\" height=\"13\" rx=\"3\" />","reload":"<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />","lh":"<path d=\"M15 14H9\" /> <path d=\"M21 21H3\" /> <path d=\"M21 3H3\" /> <path d=\"m8 16 3.453-7.648a.6.6 0 011.094.001L16 16\" />","ls":"<path d=\"M15 14H9\" /> <path d=\"M21 3v18\" /> <path d=\"M3 3v18\" /> <path d=\"m8 16 3.453-7.648a.6.6 0 011.094.001L16 16\" />","down":"<path d=\"M12 5v14\" /> <path d=\"m19 12-7 7-7-7\" />","group":"<path d=\"M3 7V5c0-1.1.9-2 2-2h2\" /> <path d=\"M17 3h2c1.1 0 2 .9 2 2v2\" /> <path d=\"M21 17v2c0 1.1-.9 2-2 2h-2\" /> <path d=\"M7 21H5c-1.1 0-2-.9-2-2v-2\" /> <rect width=\"7\" height=\"5\" x=\"7\" y=\"7\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"10\" y=\"12\" rx=\"1\" />","ungroup":"<rect width=\"8\" height=\"6\" x=\"5\" y=\"4\" rx=\"1\" /> <rect width=\"8\" height=\"6\" x=\"11\" y=\"14\" rx=\"1\" />","parent":"<polyline points=\"14 9 9 4 4 9\" /> <path d=\"M20 20h-7a4 4 0 0 1-4-4V4\" />","shapes":"<path d=\"M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z\" /> <rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\" /> <circle cx=\"17.5\" cy=\"17.5\" r=\"3.5\" />","sliders":"<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\" /> <line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\" /> <line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\" /> <line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\" /> <line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\" /> <line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\" /> <line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\" /> <line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\" /> <line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\" />","grid":"<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\" />","underline":"<path d=\"M6 4v6a6 6 0 0 0 12 0V4\" /> <line x1=\"4\" x2=\"20\" y1=\"20\" y2=\"20\" />","strike":"<path d=\"M16 4H9a3 3 0 0 0-2.83 4\" /> <path d=\"M14 12a4 4 0 0 1 0 8H6\" /> <line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\" />","caseUp":"<path d=\"m3 15 4-8 4 8\" /> <path d=\"M4 13h6\" /> <path d=\"M15 11h4.5a2 2 0 0 1 0 4H15V7h4a2 2 0 0 1 0 4\" />","eyeOff":"<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\" /> <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" /> <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" /> <path d=\"m2 2 20 20\" />","download":"<path d=\"M12 15V3\" /> <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <path d=\"m7 10 5 5 5-5\" />","upload":"<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <polyline points=\"17 8 12 3 7 8\" /> <line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\" />","link":"<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\" /> <path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\" />"};
+  const LU = {"play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\" />","edit":"<path d=\"M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z\" /> <path d=\"M21 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6\" />","undo":"<path d=\"M9 14 4 9l5-5\" /> <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\" />","cursor":"<path d=\"M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z\" />","editFrame":"<path d=\"M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z\" /> <path d=\"M5 3a2 2 0 0 0-2 2\" /> <path d=\"M19 3a2 2 0 0 1 2 2\" /> <path d=\"M5 21a2 2 0 0 1-2-2\" /> <path d=\"M9 3h1\" /> <path d=\"M9 21h2\" /> <path d=\"M14 3h1\" /> <path d=\"M3 9v1\" /> <path d=\"M21 9v2\" /> <path d=\"M3 14v1\" />","tap":"<path d=\"M22 14a8 8 0 0 1-8 8\" /> <path d=\"M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2\" /> <path d=\"M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1\" /> <path d=\"M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10\" /> <path d=\"M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />","hand":"<path d=\"M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2\" /> <path d=\"M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2\" /> <path d=\"M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8\" /> <path d=\"M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />","task":"<path d=\"M13 5h8\" /> <path d=\"M13 12h8\" /> <path d=\"M13 19h8\" /> <path d=\"m3 17 2 2 4-4\" /> <path d=\"m3 7 2 2 4-4\" />","list":"<path d=\"M3 5h.01\" /> <path d=\"M3 12h.01\" /> <path d=\"M3 19h.01\" /> <path d=\"M8 5h13\" /> <path d=\"M8 12h13\" /> <path d=\"M8 19h13\" />","up":"<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","minus":"<path d=\"M5 12h14\" />","chev":"<path d=\"m6 9 6 6 6-6\" />","chevR":"<path d=\"m9 18 6-6-6-6\" />","alL":"<path d=\"M21 5H3\" /> <path d=\"M15 12H3\" /> <path d=\"M17 19H3\" />","alC":"<path d=\"M21 5H3\" /> <path d=\"M17 12H7\" /> <path d=\"M19 19H5\" />","alR":"<path d=\"M21 5H3\" /> <path d=\"M21 12H9\" /> <path d=\"M21 19H7\" />","corners":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" /> <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" /> <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" /> <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" />","opa":"<circle cx=\"15\" cy=\"9\" r=\"7\" /> <circle cx=\"9\" cy=\"15\" r=\"7\" />","comp":"<path d=\"M15.536 11.293a1 1 0 0 0 0 1.414l2.376 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z\" /> <path d=\"M2.297 11.293a1 1 0 0 0 0 1.414l2.377 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414L6.088 8.916a1 1 0 0 0-1.414 0z\" /> <path d=\"M8.916 17.912a1 1 0 0 0 0 1.415l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.415l-2.377-2.376a1 1 0 0 0-1.414 0z\" /> <path d=\"M8.916 4.674a1 1 0 0 0 0 1.414l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z\" />","frame":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />","text":"<path d=\"M12 4v16\" /> <path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\" /> <path d=\"M9 20h6\" />","spark":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" />","pen":"<path d=\"M13 21h8\" /> <path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />","pin":"<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" /> <circle cx=\"12\" cy=\"10\" r=\"3\" />","box":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />","circle":"<circle cx=\"12\" cy=\"12\" r=\"10\" />","arrow":"<path d=\"M13 5H19V11\" /> <path d=\"M19 5L5 19\" />","history":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" /> <path d=\"M12 7v5l4 2\" />","desktop":"<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" /> <line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" />","tablet":"<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\" ry=\"2\" /> <line x1=\"12\" x2=\"12.01\" y1=\"18\" y2=\"18\" />","mobile":"<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\" /> <path d=\"M12 18h.01\" />","branch":"<path d=\"M15 6a9 9 0 0 0-9 9V3\" /> <circle cx=\"18\" cy=\"6\" r=\"3\" /> <circle cx=\"6\" cy=\"18\" r=\"3\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","eye":"<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","dots":"<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />","gear":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","diag":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" /> <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" /> <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" /> <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" /> <path d=\"m16 16-1.9-1.9\" />","comment":"<path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\" />","addEl":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M8 12h8\" /> <path d=\"M12 8v8\" />","sidebar":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" />","trash":"<path d=\"M10 11v6\" /> <path d=\"M14 11v6\" /> <path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /> <path d=\"M3 6h18\" /> <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" />","dup":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />","rotate":"<path d=\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" />","swap":"<path d=\"M8 3 4 7l4 4\" /> <path d=\"M4 7h16\" /> <path d=\"m16 21 4-4-4-4\" /> <path d=\"M20 17H4\" />","image":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />","code":"<path d=\"m16 18 6-6-6-6\" /> <path d=\"m8 6-6 6 6 6\" />","search":"<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />","heading":"<path d=\"M18 20V4\" /> <path d=\"M6 12H18\" /> <path d=\"M6 20V4\" />","button":"<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\" />","zin":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","clip":"<path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\" />","mic":"<path d=\"M12 19v3\" /> <path d=\"M19 10v2a7 7 0 0 1-14 0v-2\" /> <rect x=\"9\" y=\"2\" width=\"6\" height=\"13\" rx=\"3\" />","reload":"<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />","lh":"<path d=\"M15 14H9\" /> <path d=\"M21 21H3\" /> <path d=\"M21 3H3\" /> <path d=\"m8 16 3.453-7.648a.6.6 0 011.094.001L16 16\" />","ls":"<path d=\"M15 14H9\" /> <path d=\"M21 3v18\" /> <path d=\"M3 3v18\" /> <path d=\"m8 16 3.453-7.648a.6.6 0 011.094.001L16 16\" />","down":"<path d=\"M12 5v14\" /> <path d=\"m19 12-7 7-7-7\" />","group":"<path d=\"M3 7V5c0-1.1.9-2 2-2h2\" /> <path d=\"M17 3h2c1.1 0 2 .9 2 2v2\" /> <path d=\"M21 17v2c0 1.1-.9 2-2 2h-2\" /> <path d=\"M7 21H5c-1.1 0-2-.9-2-2v-2\" /> <rect width=\"7\" height=\"5\" x=\"7\" y=\"7\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"10\" y=\"12\" rx=\"1\" />","ungroup":"<rect width=\"8\" height=\"6\" x=\"5\" y=\"4\" rx=\"1\" /> <rect width=\"8\" height=\"6\" x=\"11\" y=\"14\" rx=\"1\" />","parent":"<polyline points=\"14 9 9 4 4 9\" /> <path d=\"M20 20h-7a4 4 0 0 1-4-4V4\" />","shapes":"<path d=\"M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z\" /> <rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\" /> <circle cx=\"17.5\" cy=\"17.5\" r=\"3.5\" />","sliders":"<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\" /> <line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\" /> <line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\" /> <line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\" /> <line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\" /> <line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\" /> <line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\" /> <line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\" /> <line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\" />","grid":"<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\" />","underline":"<path d=\"M6 4v6a6 6 0 0 0 12 0V4\" /> <line x1=\"4\" x2=\"20\" y1=\"20\" y2=\"20\" />","strike":"<path d=\"M16 4H9a3 3 0 0 0-2.83 4\" /> <path d=\"M14 12a4 4 0 0 1 0 8H6\" /> <line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\" />","caseUp":"<path d=\"m3 15 4-8 4 8\" /> <path d=\"M4 13h6\" /> <path d=\"M15 11h4.5a2 2 0 0 1 0 4H15V7h4a2 2 0 0 1 0 4\" />","eyeOff":"<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\" /> <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" /> <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" /> <path d=\"m2 2 20 20\" />","devices":"<path d=\"M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8\" /> <path d=\"M10 19v-3.96 3.15\" /> <path d=\"M7 19h5\" /> <rect width=\"6\" height=\"10\" x=\"16\" y=\"12\" rx=\"2\" />","appWin":"<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" /> <path d=\"M10 4v4\" /> <path d=\"M2 8h20\" /> <path d=\"M6 4v4\" />","download":"<path d=\"M12 15V3\" /> <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <path d=\"m7 10 5 5 5-5\" />","upload":"<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <polyline points=\"17 8 12 3 7 8\" /> <line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\" />","link":"<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\" /> <path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\" />"};
   const LINE = 1.25;
   const ico = (n, s = 14) => LU[n]
     ? `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${(LINE * 24 / s).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LU[n]}</svg>`
@@ -868,6 +868,67 @@
 
   /* ---------- top bar ---------- */
   const DEVICES = { desktop: 1280, tablet: 820, mobile: 390 };
+  // Preview settings, like Figma's: a kind (desktop or mobile), a viewport preset, and its width and height.
+  // Fullscreen (no width) fills the canvas edge to edge. S.device follows the width, for "Desktop only" edits.
+  const VIEWPORTS = {
+    desktop: [['full', 'Fullscreen', null, null], ['d1440', 'Desktop', 1440, 900], ['d1280', 'Laptop', 1280, 800], ['d1024', 'Small laptop', 1024, 768], ['t820', 'iPad Air', 820, 1180]],
+    mobile: [['i402', 'iPhone 16 Pro', 402, 874], ['i440', 'iPhone 16 Pro Max', 440, 956], ['i375', 'iPhone SE', 375, 667], ['a412', 'Android', 412, 915]],
+  };
+  S.vw = null; S.vh = null; S.vKind = 'desktop'; S.vPreset = 'full';
+  S.vResize = (() => { try { return localStorage.getItem('kerf.vpResize') !== 'off'; } catch { return true; } })();
+  S.vBg = (() => { try { return localStorage.getItem('kerf.vpBg') || null; } catch { return null; } })();
+  // Drag handles on the frame (left and right change the width from the centre, the bottom one the height),
+  // like Figma's resizable preview. Only for a sized viewport; Fullscreen fills the canvas.
+  function placeVpHandles(r) {
+    const c = $('canvas');
+    let hs = c.querySelectorAll('.vpH');
+    if (!hs.length) {
+      for (const k of ['l', 'r', 'b']) { const h = document.createElement('div'); h.className = `vpH ${k}`; h.dataset.vph = k; h.title = k === 'b' ? 'Drag to change the height' : 'Drag to change the width'; c.appendChild(h); }
+      hs = c.querySelectorAll('.vpH');
+    }
+    const on = !!r && S.vResize && S.mode === 'edit';
+    hs.forEach((h) => {
+      h.hidden = !on;
+      if (!on) return;
+      const W2 = r.w * r.z, H2 = r.h * r.z;
+      if (h.dataset.vph === 'l') Object.assign(h.style, { left: r.left - 14 + 'px', top: r.top + H2 / 2 - 20 + 'px' });
+      if (h.dataset.vph === 'r') Object.assign(h.style, { left: r.left + W2 + 8 + 'px', top: r.top + H2 / 2 - 20 + 'px' });
+      if (h.dataset.vph === 'b') Object.assign(h.style, { left: r.left + W2 / 2 - 24 + 'px', top: r.top + H2 + 8 + 'px' });
+    });
+  }
+  let vpDrag = null;
+  document.addEventListener('pointerdown', (e) => {
+    const h = e.target.closest?.('.vpH');
+    if (!h) return;
+    e.preventDefault();
+    const fb = $('frameBox');
+    // Zoom stays put while dragging, so the frame grows under the pointer instead of the canvas rescaling.
+    S.zoom = S.z;
+    vpDrag = { k: h.dataset.vph, x: e.clientX, y: e.clientY, w: S.vw || Math.round(fb.offsetWidth), h: S.vh || Math.round(fb.offsetHeight) };
+    try { h.setPointerCapture(e.pointerId); } catch {}
+    document.body.classList.add('resizing');
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!vpDrag) return;
+    const z = S.z || 1, dx = (e.clientX - vpDrag.x) / z, dy = (e.clientY - vpDrag.y) / z;
+    const w = vpDrag.k === 'r' ? vpDrag.w + dx * 2 : vpDrag.k === 'l' ? vpDrag.w - dx * 2 : vpDrag.w;
+    const h = vpDrag.k === 'b' ? vpDrag.h + dy : vpDrag.h;
+    S.vPreset = 'custom';
+    S.vw = Math.max(240, Math.min(3840, Math.round(w)));
+    S.vh = Math.max(240, Math.min(4000, Math.round(h)));
+    S.device = deviceFor(S.vw);
+    applyDevice(); renderVpPop();
+  });
+  document.addEventListener('pointerup', () => { if (!vpDrag) return; vpDrag = null; document.body.classList.remove('resizing'); renderTop(); renderPanel(); });
+  const deviceFor = (w) => { const sc = S.theme?.screens || [], tab = sc.find((x) => x.name === 'md')?.min || 768, desk = sc.find((x) => x.name === 'lg')?.min || 1024; return !w || w >= desk ? 'desktop' : w >= tab ? 'tablet' : 'mobile'; };
+  function setViewport(kind, preset, w, h) {
+    S.vKind = kind; S.vPreset = preset;
+    S.vw = w ? Math.max(240, Math.min(3840, Math.round(w))) : null;
+    S.vh = h ? Math.max(240, Math.min(4000, Math.round(h))) : null;
+    S.device = deviceFor(S.vw);
+    S.zoom = 'fit';
+    applyDevice(); renderTop(); renderPanel(); renderVpPop();
+  }
   const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2];
   S.zoom = 'fit';
   S.z = 1;
@@ -885,6 +946,52 @@
     const tab = find('md', 700)?.min || 768, desk = find('lg', 1000)?.min || 1024;
     return { desktop: `${desk}px and up`, tablet: `${tab}–${desk - 1}px`, mobile: `under ${tab}px` }[d];
   }
+  // Preview settings popover (Figma's): Desktop / Mobile, Viewport, Width, Height.
+  function renderVpPop() {
+    const pop = $('vpPop');
+    if (!pop || pop.hidden) return;
+    const list = VIEWPORTS[S.vKind], cur = list.find(([k]) => k === S.vPreset);
+    const fb = $('frameBox'), z = S.z || 1;
+    const w = S.vw || Math.round((fb?.offsetWidth || 0)), h = S.vh || Math.round((fb?.offsetHeight || 0));
+    const f = document.activeElement?.dataset?.vp;
+    pop.innerHTML = `<div class="fpH"><span class="fpT">Preview settings</span><button class="ib fpX" data-act="vpClose" aria-label="Close" title="Close · Esc">${ico('x')}</button></div>
+      <div class="vpBody">
+        <div class="seg vpSeg" role="group" aria-label="Device">${[['desktop', 'appWin', 'Desktop'], ['mobile', 'mobile', 'Mobile']].map(([k, i, n]) => `<button class="${S.vKind === k ? 'on' : ''}" data-act="vpKind" data-v="${k}" title="${n}" aria-label="${n}" aria-pressed="${S.vKind === k}">${ico(i, 16)}</button>`).join('')}</div>
+        <div class="vpRow"><span>Viewport</span><label class="inp"><select data-vp="preset" aria-label="Viewport">${list.map(([k, n]) => `<option value="${k}"${k === S.vPreset ? ' selected' : ''}>${n}</option>`).join('')}${cur ? '' : '<option value="custom" selected>Custom</option>'}</select>${ico('chev', 12)}</label></div>
+        <div class="vpRow"><span>Width</span><label class="inp"><b class="tg">W</b><input type="text" inputmode="numeric" data-vp="w" value="${w}" aria-label="Width"></label></div>
+        <div class="vpRow"><span>Height</span><label class="inp"><b class="tg">H</b><input type="text" inputmode="numeric" data-vp="h" value="${h}" aria-label="Height"></label></div>
+        ${S.vw ? `<div class="vpRow"><span>Resizable</span><span><button class="switch${S.vResize ? ' on' : ''}" data-act="vpResize" role="switch" aria-checked="${S.vResize}" aria-label="Resizable"><i></i></button></span></div>
+        <div class="vpRow"><span>Orientation</span><div class="seg vpSeg">${[['portrait', 'mobile'], ['landscape', 'tablet']].map(([o, i]) => `<button class="${(o === 'portrait') === ((S.vh || h) >= (S.vw || w)) ? 'on' : ''}" data-act="vpOrient" data-v="${o}" title="${o[0].toUpperCase() + o.slice(1)}" aria-label="${o}">${o === 'landscape' ? `<span class="rot">${ico(i, 16)}</span>` : ico(i, 16)}</button>`).join('')}</div></div>` : ''}
+        <div class="vpRow"><span>Background</span><label class="inp vpBg"><i class="sw" style="background:${esc(S.vBg || getComputedStyle($('canvas')).backgroundColor)}"></i><input type="color" data-vp="bgPick" value="${esc(toHex6(S.vBg || getComputedStyle($('canvas')).backgroundColor))}" aria-label="Pick background colour"><input type="text" data-vp="bg" value="${esc(toHex6(S.vBg || getComputedStyle($('canvas')).backgroundColor).slice(1).toUpperCase())}" aria-label="Background colour" spellcheck="false"></label></div>
+      </div>`;
+    if (f) pop.querySelector(`[data-vp="${f}"]`)?.focus();
+    const b = document.querySelector('[data-act="vpPop"]')?.getBoundingClientRect();
+    if (b) { pop.style.top = b.bottom + 8 + 'px'; pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, b.left + b.width / 2 - pop.offsetWidth / 2)) + 'px'; }
+  }
+  const toHex6 = (c) => { const m = String(c).match(/\d+(\.\d+)?/g); if (/^#[0-9a-f]{6}$/i.test(c)) return c; return m && m.length >= 3 ? '#' + m.slice(0, 3).map((x) => Math.round(+x).toString(16).padStart(2, '0')).join('') : '#1c1c1c'; };
+  function toggleVpPop(open) {
+    let pop = $('vpPop');
+    if (!pop) { pop = document.createElement('div'); pop.id = 'vpPop'; pop.className = 'fpop vpPop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Preview settings'); pop.hidden = true; document.body.appendChild(pop); }
+    pop.hidden = open == null ? !pop.hidden : !open;
+    renderTop(); renderVpPop();
+  }
+  document.addEventListener('change', (e) => {
+    const k = e.target.dataset?.vp;
+    if (!k) return;
+    if (k === 'bg' || k === 'bgPick') {
+      const v = String(e.target.value).trim().replace(/^#?/, '#');
+      if (/^#[0-9a-f]{6}$/i.test(v)) { S.vBg = v; try { localStorage.setItem('kerf.vpBg', v); } catch {} applyDevice(); }
+      renderVpPop(); return;
+    }
+    if (k === 'preset') { const p = VIEWPORTS[S.vKind].find(([x]) => x === e.target.value); if (p) setViewport(S.vKind, p[0], p[2], p[3]); return; }
+    const n = parseInt(e.target.value, 10);
+    if (!Number.isFinite(n)) { renderVpPop(); return; }
+    const fb = $('frameBox');
+    const w = k === 'w' ? n : S.vw || fb.offsetWidth, h = k === 'h' ? n : S.vh || fb.offsetHeight;
+    setViewport(S.vKind, 'custom', w, h);
+  });
+  document.addEventListener('keydown', (e) => { if (e.target.dataset?.vp && e.target.tagName === 'INPUT' && e.key === 'Enter') e.target.blur(); if (e.key === 'Escape' && $('vpPop') && !$('vpPop').hidden) { e.stopPropagation(); toggleVpPop(false); } }, true);
+  document.addEventListener('pointerdown', (e) => { const pop = $('vpPop'); if (pop && !pop.hidden && !e.target.closest('#vpPop,[data-act="vpPop"],#menu,.vpH')) toggleVpPop(false); }, true);
   function renderTop() {
     const p = S.project || {};
     // Changes not yet handed off. The button stays usable after a hand off so a failed push can be sent again.
@@ -895,7 +1002,7 @@
         <span class="crumbs"><span class="proj" title="${esc(p.repo || p.name || '')}">${esc(String(p.name || 'Tovi').split('/').pop())}</span><span class="sep">/</span><button class="pageBtn" data-act="pagesMenu" title="Pages" aria-haspopup="menu">${esc(pageName(S.path))}${ico('chev', 10)}</button></span>
         <button class="icon${S.layersOpen && S.mode === 'edit' ? ' on' : ''}" data-act="layersToggle" title="Side panel: Chat and Layers (⇧\\)" aria-label="Show or hide the side panel" ${S.mode === 'edit' ? '' : 'disabled'}>${ico('sidebar', 16)}</button>`;
     // The top bar's centre: screen size (Desktop / Tablet / Phone) and Present, always in reach.
-    $('topC').innerHTML = `<div class="seg devSeg" role="group" aria-label="Screen size">${Object.keys(DEVICES).map((d) => `<button class="${S.device === d ? 'on' : ''}" data-act="device" data-v="${d}" title="${DEV_LABEL[d]} · ${esc(devRange(d))}" aria-label="${DEV_LABEL[d]}" aria-pressed="${S.device === d}">${ico(d, 14)}</button>`).join('')}</div>
+    $('topC').innerHTML = `<button class="icon${$('vpPop') && !$('vpPop').hidden ? ' on' : ''}" data-act="vpPop" title="Preview settings" aria-label="Preview settings" aria-haspopup="dialog">${ico('devices', 16)}</button>
       <button class="icon" data-act="present" title="Present the app" aria-label="Present">${ico('play', 15)}</button>`;
     $('topR').innerHTML = `<button class="meAv" data-act="meMenu" title="${esc(S.me?.name || 'You')}" aria-label="You: ${esc(S.me?.name || 'You')}" aria-haspopup="menu"><span class="meImg">${meAvatar()}</span>${ico('chev', 10)}</button>
         <span class="sp"></span>
@@ -1084,9 +1191,6 @@
       { label: 'Zoom to fit', kbd: '⇧1', on: S.zoom === 'fit', run: () => setZoom('fit') },
       '-',
       ...[0.5, 1, 2].map((z) => ({ label: `${z * 100}%`, kbd: z === 1 ? '⇧0' : '', on: S.zoom === z, run: () => setZoom(z) })),
-      '-',
-      // Screen size lives here now that the canvas has no frame label.
-      ...Object.keys(DEVICES).map((d) => ({ label: DEV_LABEL[d], icon: d, sub: devRange(d), on: S.device === d, run: () => { S.device = d; S.zoom = 'fit'; applyDevice(); renderTop(); renderPanel(); } })),
     ], at);
   }
   // Right-click on the canvas: what a designer reaches for, on the element under the cursor.
@@ -1137,11 +1241,11 @@
     // Room for the frame's name above it and a margin below, like an artboard.
     // With the left panel hidden its header floats over the canvas's top-left, so the frame starts lower.
     // A hidden panel's header now sits in a bar above the canvas, so the frame never needs extra room for it.
-    const top0 = 44;
+    const top0 = 28;
     const aw = Math.max(80, c.clientWidth - 48), ah = Math.max(80, c.clientHeight - 20 - top0);
     let zFit, w, z, h, left, top = top0;
     $('devLabel').style.top = top0 - 24 + 'px';
-    if (S.device === 'desktop' && S.zoom === 'fit') {
+    if (S.device === 'desktop' && S.zoom === 'fit' && !S.vw) {
       // Desktop at Fit, in Edit and Preview: the app fills the space between the panels, edge to edge, like Figma's
       // site view. No artboard frame or name; Tablet and Phone keep a frame because their edges matter.
       zFit = Math.max(0.5, Math.min(1, c.clientWidth / 1024));
@@ -1154,10 +1258,12 @@
       $('sizer').style.height = '1px';
     } else {
       // Desktop keeps a desktop width (1024+) by zooming out, but Fit never goes below 50%, so text stays readable.
-      zFit = S.device === 'desktop' ? Math.max(0.5, Math.min(1, aw / 1024)) : Math.min(1, aw / DEVICES[S.device]);
-      w = S.device === 'desktop' ? Math.round(aw / zFit) : DEVICES[S.device];
+      // A chosen viewport (Preview settings) has its own width, and a height when one is set: Fit shows all of it.
+      if (S.vw) zFit = Math.min(1, aw / S.vw, S.vh ? ah / S.vh : 1);
+      else zFit = S.device === 'desktop' ? Math.max(0.5, Math.min(1, aw / 1024)) : Math.min(1, aw / DEVICES[S.device]);
+      w = S.vw || (S.device === 'desktop' ? Math.round(aw / zFit) : DEVICES[S.device]);
       z = S.zoom === 'fit' ? zFit : S.zoom;
-      h = ah / z;
+      h = S.vh || ah / z;
       left = Math.max(16, (c.clientWidth - w * z) / 2);
       // +2 for the frame's border, so the app inside is exactly w wide (1024 must count as desktop).
       Object.assign(fb.style, { width: w + 2 + 'px', height: h + 'px', left: left + 'px', top: top + 'px', transform: `scale(${z})` });
@@ -1172,7 +1278,9 @@
     // Preview is a presentation: no artboard name, no dotted grid.
     c.classList.toggle('present', S.mode === 'preview');
     c.classList.toggle('bleed', full);
-    $('devLabel').hidden = S.mode === 'preview' || full;
+    $('devLabel').hidden = true; // Preview settings (top bar) replaced the frame's label
+    placeVpHandles(full ? null : { left, top, w, h, z });
+    $('canvas').style.backgroundColor = S.vBg || '';
     $('devLabel').innerHTML = `<button class="devBtn" data-act="deviceMenu" title="Screen size" aria-haspopup="menu">${ico(S.device, 12)}<b>${DEV_LABEL[S.device]}</b>${ico('chev', 10)}</button><span>${w}</span>`;
     const changed = S.z !== z;
     S.z = z;
@@ -2379,6 +2487,11 @@
       case 'meMenu': meMenu(a); break;
       case 'pagesMenu': pagesMenu(below(a)); break;
       case 'zoomMenu': zoomMenu(below(a)); break;
+      case 'vpPop': toggleVpPop(); break;
+      case 'vpClose': toggleVpPop(false); break;
+      case 'vpResize': S.vResize = !S.vResize; try { localStorage.setItem('kerf.vpResize', S.vResize ? 'on' : 'off'); } catch {} applyDevice(); renderVpPop(); break;
+      case 'vpOrient': { const port = (S.vh || 0) >= (S.vw || 0); if ((v === 'portrait') !== port && S.vw && S.vh) setViewport(S.vKind, 'custom', S.vh, S.vw); break; }
+      case 'vpKind': { if (v === S.vKind) break; const p = VIEWPORTS[v][0]; setViewport(v, p[0], p[2], p[3]); break; }
       case 'shortcuts': shortcuts(); break;
       case 'reload': W?.location.reload(); break;
       case 'history': S.side = S.side === 'history' ? 'design' : 'history'; if (S.side === 'history') refreshVersions(); renderAll(); break;

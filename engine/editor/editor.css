@@ -1782,3 +1782,23 @@ aside.side.r{border-left-color:var(--chromeLine)}
 .devSeg{display:flex;height:28px;padding:2px;gap:2px}
 .devSeg button{display:grid;place-items:center;width:32px;height:24px;padding:0}
 #stage>.topC .icon{width:28px;height:28px}
+/* Preview settings (Figma's): a small card under the top bar's device button. */
+.vpPop{position:fixed;z-index:60;width:296px;padding:0}
+.vpBody{display:flex;flex-direction:column;gap:10px;padding:12px 14px 14px}
+.vpSeg{display:grid;grid-template-columns:1fr 1fr;height:32px}
+.vpSeg button{display:grid;place-items:center;height:28px}
+.vpSeg .rot{display:inline-grid;transform:rotate(90deg)}
+.vpRow{display:grid;grid-template-columns:84px 1fr;align-items:center;gap:8px;min-height:28px}
+.vpRow>span:first-child{color:var(--ink2);font-size:12px}
+.vpRow .inp{height:28px}
+.vpRow .inp input[type=text]{flex:1;min-width:0}
+.vpRow .inp .tg{color:var(--ink3);margin-right:6px}
+.vpBg{position:relative;gap:8px}
+.vpBg .sw{flex:0 0 auto;width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px rgba(var(--hi),.14)}
+.vpBg input[type=color]{position:absolute;left:4px;top:4px;width:20px;height:20px;opacity:0;cursor:pointer}
+/* Frame resize handles: soft pills on the sides and bottom, like Figma's. */
+.vpH{position:absolute;z-index:6;border-radius:3px;background:rgba(var(--hi),.28);transition:background var(--t-fast,.08s)}
+.vpH:hover,body.resizing .vpH{background:rgba(var(--hi),.6)}
+.vpH.l,.vpH.r{width:6px;height:40px;cursor:ew-resize}
+.vpH.b{width:48px;height:6px;cursor:ns-resize}
+.vpH[hidden]{display:none}
