@@ -612,6 +612,11 @@ pre.rep{max-height:220px}
           <div class="srow"><div class="tx"><b>Version</b><span class="hint" id="aver"></span></div><div class="ctl"><a class="btn sm soft" href="https://github.com/squarepegng/tovi" target="_blank" rel="noopener">GitHub</a></div></div>
         </div>
       </div>
+      <div><h2>Credits</h2>
+        <div class="rows">
+          <div class="srow"><div class="tx"><b>Slop guide</b><span class="hint">How Tovi spots and fixes generic, AI-made design is adapted from unslop by Damir Sokolovsky, licensed CC BY 4.0.</span></div><div class="ctl"><a class="btn sm soft" href="https://github.com/heydamir/unslop" target="_blank" rel="noopener">unslop</a></div></div>
+        </div>
+      </div>
     </div>
   </section>
 

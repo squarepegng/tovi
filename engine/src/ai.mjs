@@ -1,6 +1,7 @@
 // Tovi's AI: a designer's request plus the code behind the elements they point at
 // goes to Claude, which answers with the same property edits the panel makes.
 // Nothing is written here; the editor shows the proposal and applies it on approval.
+import { SLOP_GUIDE } from './slop.mjs';
 import { designName } from './labels.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -491,7 +492,7 @@ export async function propose({ request, targets, history = [], images = [], tok
     ...imgs.flatMap((im, n) => [{ type: 'text', text: `Attachment ${n + 1}: ${String(im.name || 'image').slice(0, 80)}` }, { type: 'image', source: { type: 'base64', media_type: im.media_type, data: im.data } }]),
     { type: 'text', text: lastText },
   ];
-  const systemText = `${SYSTEM}\n\nThis project's design system:\n${themeSummary(theme)}\n${tokens.length ? `Colour tokens you can change with action token (light / dark values): ${tokens.map((t) => `${t.name} ${t.values.map((v) => `${v.theme} ${v.hex}`).join(' / ')}`).join('; ')}\n` : ''}${libSummary(library)}`;
+  const systemText = `${SYSTEM}\n\n${SLOP_GUIDE}\n\nThis project's design system:\n${themeSummary(theme)}\n${tokens.length ? `Colour tokens you can change with action token (light / dark values): ${tokens.map((t) => `${t.name} ${t.values.map((v) => `${v.theme} ${v.hex}`).join(' / ')}`).join('; ')}\n` : ''}${libSummary(library)}`;
   const history8 = history.slice(light ? -2 : -8).map((h) => ({ role: h.role === 'assistant' ? 'assistant' : 'user', content: String(h.text).slice(0, 2000) }));
   let p, usedModel, usage;
   if (provider === 'anthropic') {
@@ -647,7 +648,7 @@ Look at the screenshot, the close-up if given, and the element list (each elemen
 - Controls: buttons and links too small to tap (under about 40px), primary action not clearly primary.
 - Clutter: nested frames, borders plus shadows plus fills on the same box, decoration that adds noise.
 - App UI parts: buttons, inputs, menus, tabs, chips or table rows of the same kind with different heights, radii or paddings; inner radii that don't sit inside their outer corners; heavy shadows on menus or cards; tables with vertical lines or crowded rows; numbers not right-aligned in tables.
-- Generic template look: sparkle or emoji icons, gradient text, purple or pink "AI" gradients, glows and coloured shadows, glass blur cards, a tracked ALL-CAPS label over every heading, marketing filler words. Name it plainly and fix it toward something quieter.
+- Generic template look (AI slop): go through every group in the slop guide below (surfaces and colour, type, icons, spacing, copy, components, heroes, visuals, motion) and its checklist, including the template check. Name each sign plainly, with where it lives, and give the guide's fix in this project's tokens. Copy signs are reported; their text is rewritten only when the designer asks.
 Rules:
 - Report at most 8 findings, most important first. Fewer is better than weak ones: only real problems you can see in the screenshot or the classes. Never invent; if the screen is in good shape, say so with few or no findings.
 - One finding per issue: when the same problem repeats (three cards, five greys), make it one finding listing every element id it covers.
@@ -668,7 +669,7 @@ export async function diagnose({ targets, screen = null, focus = null, context =
     ...(close ? [{ type: 'text', text: 'Close-up of the selection at twice the size:' }, { type: 'image', source: { type: 'base64', media_type: close.media_type, data: close.data } }] : []),
     { type: 'text', text },
   ];
-  const systemText = `${DIAGNOSE}\n\nThis project's design system:\n${themeSummary(theme)}`;
+  const systemText = `${DIAGNOSE}\n\n${SLOP_GUIDE}\n\nThis project's design system:\n${themeSummary(theme)}`;
   let d;
   if (provider === 'anthropic') {
     const client = new Anthropic({ apiKey: key });
