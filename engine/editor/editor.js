@@ -878,20 +878,44 @@
   // Phone mockups only (tablets and desktop keep a plain frame), drawn here (not images): screen size in CSS px, screen corner radius, bezel, the cut-out, side
   // buttons (top and length along the body, in px) and each device's real finishes. bt/bb: thicker top and bottom
   // bezels (iPhone SE). front: the glass around the screen when it isn't black.
+  const IP_L = [[150, 30], [205, 60], [280, 60]], IP_R = [[235, 96], [520, 62]];
   const MOCKS = {
-    ip16pro: { name: 'iPhone 16 Pro', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: [[150, 30], [205, 60], [280, 60]], rt: [[235, 96], [520, 62]], colors: [['Black Titanium', '#3B3B3D'], ['White Titanium', '#E9E7E1'], ['Natural Titanium', '#BDB5A8'], ['Desert Titanium', '#BFA38C']] },
-    ip16promax: { name: 'iPhone 16 Pro Max', w: 440, h: 956, r: 60, bz: 11, cut: 'island', l: [[160, 32], [220, 64], [300, 64]], rt: [[250, 104], [565, 66]], colors: [['Black Titanium', '#3B3B3D'], ['White Titanium', '#E9E7E1'], ['Natural Titanium', '#BDB5A8'], ['Desert Titanium', '#BFA38C']] },
-    ip16: { name: 'iPhone 16', w: 393, h: 852, r: 53, bz: 12, cut: 'island', l: [[150, 30], [205, 60], [280, 60]], rt: [[235, 96], [515, 60]], colors: [['Black', '#2E2E30'], ['White', '#F1F1EC'], ['Pink', '#F3C3DA'], ['Teal', '#A6D1CC'], ['Ultramarine', '#8C9CEB']] },
-    ipse: { name: 'iPhone SE', w: 375, h: 667, r: 0, bz: 16, bt: 96, bb: 96, R: 58, cut: 'se', l: [[120, 30], [190, 52], [255, 52]], rt: [[190, 70]], colors: [['Midnight', '#1E1F22', '#0B0B0C'], ['Starlight', '#EFEBE3', '#F6F4EF'], ['Red', '#B5182E', '#0B0B0C']] },
-    px9pro: { name: 'Pixel 9 Pro', w: 410, h: 914, r: 46, bz: 10, cut: 'hole', rt: [[205, 58], [295, 112]], colors: [['Obsidian', '#232325'], ['Porcelain', '#E9E3D8'], ['Hazel', '#8D9487'], ['Rose Quartz', '#E7C7C1']] },
-    s24: { name: 'Galaxy S24', w: 360, h: 780, r: 36, bz: 8, cut: 'hole', rt: [[180, 92], [300, 50]], colors: [['Onyx Black', '#29292B'], ['Marble Grey', '#CBCBC9'], ['Cobalt Violet', '#6E628F'], ['Amber Yellow', '#E7D5A3']] },
+    // Mobile
+    ipduoC: { g: 'Mobile', kind: 'phone', name: 'iPhone Duo, Closed', w: 390, h: 844, r: 46, bz: 10, cut: 'hole', rt: [[230, 90]], colors: [['Space Black', '#2A2A2C'], ['Silver', '#D9D9DB']] },
+    ipduoO: { g: 'Mobile', kind: 'phone', name: 'iPhone Duo, Open', w: 744, h: 936, r: 40, bz: 10, cut: 'holeR', crease: true, rt: [[230, 90]], colors: [['Space Black', '#2A2A2C'], ['Silver', '#D9D9DB']] },
+    ip18pro: { g: 'Mobile', kind: 'phone', name: 'iPhone 18 Pro', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: IP_L, rt: IP_R, colors: [['Silver', '#E2E3E4'], ['Deep Blue', '#2F3A52'], ['Cosmic Orange', '#D8743C'], ['Space Black', '#2C2C2E']] },
+    ip18promax: { g: 'Mobile', kind: 'phone', name: 'iPhone 18 Pro Max', w: 440, h: 956, r: 60, bz: 11, cut: 'island', l: [[160, 32], [220, 64], [300, 64]], rt: [[250, 104], [565, 66]], colors: [['Silver', '#E2E3E4'], ['Deep Blue', '#2F3A52'], ['Cosmic Orange', '#D8743C'], ['Space Black', '#2C2C2E']] },
+    ip17: { g: 'Mobile', kind: 'phone', name: 'iPhone 17', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: IP_L, rt: IP_R, colors: [['Black', '#2B2B2D'], ['White', '#F1F0EC'], ['Lavender', '#D6CCEA'], ['Sage', '#B7C3AD'], ['Mist Blue', '#B5C7D9']] },
+    ip16pro: { g: 'Mobile', kind: 'phone', name: 'iPhone 16 Pro', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: IP_L, rt: IP_R, colors: [['Black Titanium', '#3B3B3D'], ['White Titanium', '#E9E7E1'], ['Natural Titanium', '#BDB5A8'], ['Desert Titanium', '#BFA38C']] },
+    ip16: { g: 'Mobile', kind: 'phone', name: 'iPhone 16', w: 393, h: 852, r: 53, bz: 12, cut: 'island', l: IP_L, rt: [[235, 96], [515, 60]], colors: [['Black', '#2E2E30'], ['White', '#F1F1EC'], ['Pink', '#F3C3DA'], ['Teal', '#A6D1CC'], ['Ultramarine', '#8C9CEB']] },
+    ipse: { g: 'Mobile', kind: 'phone', name: 'iPhone SE', w: 375, h: 667, r: 0, bz: 16, bt: 96, bb: 96, R: 58, cut: 'se', l: [[120, 30], [190, 52], [255, 52]], rt: [[190, 70]], colors: [['Midnight', '#1E1F22', '#0B0B0C'], ['Starlight', '#EFEBE3', '#F6F4EF'], ['Red', '#B5182E', '#0B0B0C']] },
+    px9pro: { g: 'Mobile', kind: 'phone', name: 'Pixel 9 Pro', w: 410, h: 914, r: 46, bz: 10, cut: 'hole', rt: [[205, 58], [295, 112]], colors: [['Obsidian', '#232325'], ['Porcelain', '#E9E3D8'], ['Hazel', '#8D9487'], ['Rose Quartz', '#E7C7C1']] },
+    s24: { g: 'Mobile', kind: 'phone', name: 'Galaxy S24', w: 360, h: 780, r: 36, bz: 8, cut: 'hole', rt: [[180, 92], [300, 50]], colors: [['Onyx Black', '#29292B'], ['Marble Grey', '#CBCBC9'], ['Cobalt Violet', '#6E628F'], ['Amber Yellow', '#E7D5A3']] },
+    // Tablet
+    ipadmini: { g: 'Tablet', kind: 'tablet', name: 'iPad mini 8.3', w: 744, h: 1133, r: 22, bz: 18, cut: 'cam', tp: [[560, 56]], rt: [[110, 50], [170, 50]], colors: [['Space Grey', '#6B6B70'], ['Starlight', '#E3DED3'], ['Purple', '#C6B9DA'], ['Blue', '#A9B9CE']] },
+    surface8: { g: 'Tablet', kind: 'tablet', name: 'Surface Pro 8', w: 912, h: 1368, r: 8, bz: 24, R: 18, cut: 'cam', tp: [[160, 60]], colors: [['Platinum', '#C9C9C7'], ['Graphite', '#3D3D3F']] },
+    ipadpro11: { g: 'Tablet', kind: 'tablet', name: 'iPad Pro 11"', w: 834, h: 1194, r: 18, bz: 20, cut: 'cam', tp: [[640, 60]], rt: [[120, 56], [186, 56]], colors: [['Space Grey', '#5C5C60'], ['Silver', '#D9D9DB']] },
+    ipadpro129: { g: 'Tablet', kind: 'tablet', name: 'iPad Pro 12.9"', w: 1024, h: 1366, r: 18, bz: 20, cut: 'cam', tp: [[800, 64]], rt: [[130, 60], [200, 60]], colors: [['Space Grey', '#5C5C60'], ['Silver', '#D9D9DB']] },
+    androidx: { g: 'Tablet', kind: 'tablet', name: 'Android Expanded', w: 1280, h: 800, r: 16, bz: 22, cut: 'cam', tp: [[1000, 60]], colors: [['Graphite', '#3A3A3C'], ['Silver', '#D4D4D6']] },
+    // Desktop
+    mbair: { g: 'Desktop', kind: 'laptop', name: 'MacBook Air', w: 1280, h: 832, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Midnight', '#2E3441'], ['Starlight', '#E2D9CC'], ['Space Grey', '#7D7E82'], ['Silver', '#D6D7D9']] },
+    mbp14: { g: 'Desktop', kind: 'laptop', name: 'MacBook Pro 14"', w: 1512, h: 982, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Space Black', '#2C2C2E'], ['Silver', '#D6D7D9']] },
+    mbp16: { g: 'Desktop', kind: 'laptop', name: 'MacBook Pro 16"', w: 1728, h: 1117, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Space Black', '#2C2C2E'], ['Silver', '#D6D7D9']] },
+    tv: { g: 'Desktop', kind: 'tv', name: 'TV', w: 1920, h: 1080, r: 0, bz: 14, R: 8, colors: [['Black', '#1A1A1B'], ['Silver', '#BFBFC1']] },
   };
   S.vDev = null; S.vLand = false;
   S.vColors = (() => { try { return JSON.parse(localStorage.getItem('kerf.vpColors') || '{}'); } catch { return {}; } })();
   const mockOn = () => S.vKind === 'mobile' && S.vDev && MOCKS[S.vDev];
+  const turns = (d) => d && (d.kind === 'phone' || d.kind === 'tablet');
   const mockColor = (k) => { const d = MOCKS[k]; return d.colors.find(([n]) => n === S.vColors[k]) || d.colors[0]; };
   // Body size around the screen, portrait.
-  const mockBox = (d) => { const rim = 4, bt = d.bt ?? d.bz, bb = d.bb ?? d.bz; return { rim, bt, bb, W: d.w + 2 * (d.bz + rim), H: d.h + bt + bb + 2 * rim, R: d.R ?? d.r + d.bz + rim }; };
+  const mockBox = (d) => {
+    const rim = d.kind === 'laptop' ? 3 : d.kind === 'tv' ? 2 : 4, bt = d.bt ?? d.bz, bb = d.bb ?? (d.kind === 'laptop' ? d.bz + 6 : d.bz);
+    const W = d.w + 2 * (d.bz + rim), H = d.h + bt + bb + 2 * rim;
+    // Below the screen: a laptop's keyboard base (wider than the lid), a TV's stand.
+    const eb = d.kind === 'laptop' ? 18 : d.kind === 'tv' ? Math.round(H * 0.09) : 0, baseW = d.kind === 'laptop' ? Math.round(W * 1.15) : W;
+    return { rim, bt, bb, W, H, eb, baseW, R: d.R ?? d.r + d.bz + rim };
+  };
   function renderMock(rect) {
     const c = $('canvas');
     let back = $('devMock'), front = $('devTop');
@@ -901,22 +925,24 @@
     $('frameBox').classList.toggle('mock', !!d);
     if (!d) { $('frameBox').style.borderRadius = ''; return; }
     const b = mockBox(d), [name, col, face] = mockColor(S.vDev), z = rect.z;
-    const cx = rect.left + (rect.w * z) / 2, cy = rect.top + (rect.h * z) / 2;
+    const cx = rect.left + (rect.w * z) / 2, cy = rect.top + (rect.h * z) / 2 + ((b.bb - b.bt) / 2) * z;
     const place = (el) => {
-      Object.assign(el.style, { width: b.W + 'px', height: b.H + 'px', left: cx - b.W / 2 + 'px', top: cy - b.H / 2 + 'px', transform: `scale(${z})${S.vLand ? ' rotate(-90deg)' : ''}` });
+      Object.assign(el.style, { width: b.W + 'px', height: b.H + 'px', left: cx - b.W / 2 + 'px', top: cy - b.H / 2 + 'px', transform: `scale(${z})${S.vLand && turns(d) ? ' rotate(-90deg)' : ''}` });
       for (const [k, v] of [['--mc', col], ['--mf', face || '#050505'], ['--mR', b.R + 'px'], ['--rim', b.rim + 'px']]) el.style.setProperty(k, v);
     };
     place(back); place(front);
     const btn = (side, [at, len]) => side === 't' ? `<i class="mBtn t" style="left:${at}px;width:${len}px"></i>` : `<i class="mBtn ${side}" style="top:${at}px;height:${len}px"></i>`;
     // Antenna bands: the small breaks in a metal frame, near each corner (iPhones and Pixels).
     const ant = d.cut === 'island' || d.cut === 'hole' ? [[d.bz + 70, 'l'], [d.bz + 70, 'r'], [b.H - d.bz - 74, 'l'], [b.H - d.bz - 74, 'r']].map(([y, side]) => `<i class="mAnt ${side}" style="top:${y}px"></i>`).join('') + `<i class="mAnt t" style="left:${b.W * 0.24}px"></i><i class="mAnt b" style="left:${b.W * 0.7}px"></i>` : '';
-    back.innerHTML = `${(d.l || []).map((x) => btn('l', x)).join('')}${(d.rt || []).map((x) => btn('r', x)).join('')}${(d.tp || []).map((x) => btn('t', x)).join('')}<div class="mRim"></div>${ant}<div class="mFace" style="inset:${b.rim}px;border-radius:${b.R - b.rim}px"></div>`;
+    back.innerHTML = `${(d.l || []).map((x) => btn('l', x)).join('')}${(d.rt || []).map((x) => btn('r', x)).join('')}${(d.tp || []).map((x) => btn('t', x)).join('')}<div class="mRim"></div>${ant}<div class="mFace" style="inset:${b.rim}px;border-radius:${b.R - b.rim}px"></div>${d.kind === 'laptop' ? `<div class="mHinge" style="top:${b.H}px;left:${b.W * 0.03}px;width:${b.W * 0.94}px"></div><div class="mBase" style="top:${b.H + 3}px;left:${(b.W - b.baseW) / 2}px;width:${b.baseW}px;height:${b.eb - 3}px"><i class="mLip"></i></div>` : d.kind === 'tv' ? `<div class="mNeck" style="top:${b.H}px;height:${b.eb - 8}px"></div><div class="mFoot" style="top:${b.H + b.eb - 8}px;width:${b.W * 0.32}px;margin-left:${-b.W * 0.16}px"></div>` : ''}`;
     const sTop = b.rim + b.bt;
     front.innerHTML = d.cut === 'island' ? `<i class="mIsland" style="top:${sTop + 11}px"><b class="mLens"></b></i>`
       : d.cut === 'hole' ? `<i class="mHole" style="top:${sTop + 12}px"><b class="mLens"></b></i>`
+      : d.cut === 'holeR' ? `<i class="mHole" style="top:${sTop + 14}px;left:auto;right:${b.rim + d.bz + 28}px"><b class="mLens"></b></i><i class="mCrease" style="top:${sTop}px;height:${d.h}px"></i>`
+      : d.cut === 'notch' ? `<i class="mNotch" style="top:${sTop}px"><b class="mCamDot"></b></i>`
       : d.cut === 'cam' ? `<i class="mCam" style="top:${b.rim + d.bz / 2 - 3}px"></i>`
       : d.cut === 'se' ? `<i class="mSpeaker" style="top:${b.rim + 44}px"></i><i class="mCam" style="top:${b.rim + 42}px;margin-left:-44px"></i><i class="mHome" style="top:${b.H - b.rim - b.bb / 2 - 28}px"></i>` : '';
-    $('frameBox').style.borderRadius = d.r + 'px';
+    $('frameBox').style.borderRadius = d.kind === 'laptop' ? `${d.r}px ${d.r}px 2px 2px` : d.r + 'px';
   }
   S.vResize = (() => { try { return localStorage.getItem('kerf.vpResize') !== 'off'; } catch { return true; } })();
   S.vBg = (() => { try { return localStorage.getItem('kerf.vpBg') || null; } catch { return null; } })();
@@ -969,6 +995,7 @@
     const d = MOCKS[key];
     if (!d) { S.vDev = null; setViewport('mobile', 'custom', S.vw || 402, S.vh || 874); return; }
     S.vDev = key;
+    if (!turns(d)) S.vLand = false;
     setViewport('mobile', key, S.vLand ? d.h : d.w, S.vLand ? d.w : d.h);
   }
   function setViewport(kind, preset, w, h) {
@@ -1011,14 +1038,14 @@
     const bgV = S.vBg || getComputedStyle($('canvas')).backgroundColor;
     pop.innerHTML = `<div class="fpH"><span class="fpT">Preview settings</span><button class="ib fpX" data-act="vpClose" aria-label="Close" title="Close · Esc">${ico('x')}</button></div>
       <div class="vpBody">
-        <div class="seg vpSeg" role="group" aria-label="Device">${[['desktop', 'appWin', 'Desktop'], ['mobile', 'mobile', 'Mobile']].map(([k, i, n]) => `<button class="${S.vKind === k ? 'on' : ''}" data-act="vpKind" data-v="${k}" title="${n}" aria-label="${n}" aria-pressed="${S.vKind === k}">${ico(i, 16)}</button>`).join('')}</div>
-        ${mob ? row('Device', sel('dev', [...Object.entries(MOCKS).map(([k, d]) => [k, d.name]), ['custom', 'Custom size']], S.vDev || 'custom', 'Device'))
+        <div class="seg vpSeg" role="group" aria-label="Device">${[['desktop', 'appWin', 'Browser'], ['mobile', 'devices', 'Device']].map(([k, i, n]) => `<button class="${S.vKind === k ? 'on' : ''}" data-act="vpKind" data-v="${k}" title="${n}" aria-label="${n}" aria-pressed="${S.vKind === k}">${ico(i, 16)}</button>`).join('')}</div>
+        ${mob ? row('Device', `<label class="inp"><select data-vp="dev" aria-label="Device">${['Mobile', 'Tablet', 'Desktop'].map((g) => `<optgroup label="${g}">${Object.entries(MOCKS).filter(([, d]) => d.g === g).map(([k, d]) => `<option value="${k}"${k === S.vDev ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Other"><option value="custom"${S.vDev ? '' : ' selected'}>Custom size</option></optgroup></select>${ico('chev', 12)}</label>`)
               : row('Viewport', sel('preset', [...list.map(([k, n]) => [k, n]), ...(cur ? [] : [['custom', 'Custom']])], cur ? S.vPreset : 'custom', 'Viewport'))}
         ${md ? row('Color', sel('color', md.colors.map(([n]) => [n, n]), mockColor(S.vDev)[0], 'Color')) : ''}
         ${md ? '' : row('Width', `<label class="inp"><b class="tg">W</b><input type="text" inputmode="numeric" data-vp="w" value="${w}" aria-label="Width"></label>`)}
         ${md ? '' : row('Height', `<label class="inp"><b class="tg">H</b><input type="text" inputmode="numeric" data-vp="h" value="${h}" aria-label="Height"></label>`)}
         ${S.vw && !md ? row('Resizable', `<span><button class="switch${S.vResize ? ' on' : ''}" data-act="vpResize" role="switch" aria-checked="${S.vResize}" aria-label="Resizable"><i></i></button></span>`) : ''}
-        ${mob ? row('Orientation', `<div class="seg vpSeg">${[['portrait', 'mobile'], ['landscape', 'mobile']].map(([o, i]) => `<button class="${(o === 'landscape') === (md ? S.vLand : (S.vw || w) > (S.vh || h)) ? 'on' : ''}" data-act="vpOrient" data-v="${o}" title="${o[0].toUpperCase() + o.slice(1)}" aria-label="${o}">${o === 'landscape' ? `<span class="rot">${ico(i, 16)}</span>` : ico(i, 16)}</button>`).join('')}</div>`) : ''}
+        ${mob && (!md || turns(md)) ? row('Orientation', `<div class="seg vpSeg">${[['portrait', 'mobile'], ['landscape', 'mobile']].map(([o, i]) => `<button class="${(o === 'landscape') === (md ? S.vLand : (S.vw || w) > (S.vh || h)) ? 'on' : ''}" data-act="vpOrient" data-v="${o}" title="${o[0].toUpperCase() + o.slice(1)}" aria-label="${o}">${o === 'landscape' ? `<span class="rot">${ico(i, 16)}</span>` : ico(i, 16)}</button>`).join('')}</div>`) : ''}
         ${row('Background', `<label class="inp vpBg"><i class="sw" style="background:${esc(bgV)}"></i><input type="color" data-vp="bgPick" value="${esc(toHex6(bgV))}" aria-label="Pick background colour"><input type="text" data-vp="bg" value="${esc(toHex6(bgV).slice(1).toUpperCase())}" aria-label="Background colour" spellcheck="false"></label>`)}
       </div>`;
     if (f) pop.querySelector(`[data-vp="${f}"]`)?.focus();
@@ -1319,7 +1346,7 @@
       // Desktop keeps a desktop width (1024+) by zooming out, but Fit never goes below 50%, so text stays readable.
       // A chosen viewport (Preview settings) has its own width, and a height when one is set: Fit shows all of it.
       // A device mockup fits its whole body, not just the screen.
-      const md = mockOn(), mb = md && mockBox(md), bw = md ? (S.vLand ? mb.H : mb.W) : 0, bh = md ? (S.vLand ? mb.W : mb.H) : 0;
+      const md = mockOn(), mb = md && mockBox(md), land = md && S.vLand && turns(md), bw = md ? (land ? mb.H : Math.max(mb.W, mb.baseW)) : 0, bh = md ? (land ? mb.W : mb.H + mb.eb) : 0;
       if (md) zFit = Math.min(1, aw / bw, (ah - 64) / bh); // room for the bottom toolbar
       else if (S.vw) zFit = Math.min(1, aw / S.vw, S.vh ? ah / S.vh : 1);
       else zFit = S.device === 'desktop' ? Math.max(0.5, Math.min(1, aw / 1024)) : Math.min(1, aw / DEVICES[S.device]);
@@ -1327,7 +1354,7 @@
       z = S.zoom === 'fit' ? zFit : S.zoom;
       h = S.vh || ah / z;
       left = Math.max(16, (c.clientWidth - w * z) / 2);
-      if (md) { left = Math.max(16 + ((bw - w) / 2) * z, (c.clientWidth - w * z) / 2); top = top0 + ((bh - h) / 2) * z; }
+      if (md) { left = Math.max(16 + ((bw - w) / 2) * z, (c.clientWidth - w * z) / 2); top = top0 + (land ? (bh - h) / 2 : mb.rim + mb.bt) * z; }
       // +2 for the frame's border, so the app inside is exactly w wide (1024 must count as desktop).
       Object.assign(fb.style, { width: (md ? w : w + 2) + 'px', height: h + 'px', left: left + 'px', top: top + 'px', transform: `scale(${z})` });
       $('sizer').style.width = (left + w * z + 16) + 'px';
@@ -2555,7 +2582,7 @@
       case 'vpClose': toggleVpPop(false); break;
       case 'vpResize': S.vResize = !S.vResize; try { localStorage.setItem('kerf.vpResize', S.vResize ? 'on' : 'off'); } catch {} applyDevice(); renderVpPop(); break;
       case 'vpOrient': { const land = v === 'landscape'; if (S.vDev) { if (land !== S.vLand) { S.vLand = land; setDevice(S.vDev); } } else if (S.vw && S.vh && land !== S.vw > S.vh) setViewport(S.vKind, 'custom', S.vh, S.vw); break; }
-      case 'vpKind': { if (v === S.vKind) break; if (v === 'mobile') { S.vLand = false; setDevice('ip16pro'); } else { const p = VIEWPORTS.desktop[0]; setViewport('desktop', p[0], p[2], p[3]); } break; }
+      case 'vpKind': { if (v === S.vKind) break; if (v === 'mobile') { S.vLand = false; setDevice('ip18pro'); } else { const p = VIEWPORTS.desktop[0]; setViewport('desktop', p[0], p[2], p[3]); } break; }
       case 'shortcuts': shortcuts(); break;
       case 'reload': W?.location.reload(); break;
       case 'history': S.side = S.side === 'history' ? 'design' : 'history'; if (S.side === 'history') refreshVersions(); renderAll(); break;
