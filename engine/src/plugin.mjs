@@ -23,6 +23,7 @@ import { createLibrary } from './library.mjs';
 import { listTokens, tokenEdit } from './tokens.mjs';
 import { googleFontFiles } from './fonts.mjs';
 import { realShots, chromePath } from './shots.mjs';
+import { sendZip } from './download.mjs';
 import { searchPhotos, photoUsed, illustrate, envKey, saveEnv } from './images.mjs';
 
 // Images (uploads, screenshots for the AI, design references) travel as base64, so the editor's cap is generous.
@@ -200,6 +201,8 @@ export async function createKerf(webRoot) {
         if (route === '/peek') return send2(200, session.peekBefore(Number(body.n)));
         if (route === '/unpeek') return send2(200, session.unpeek());
         if (route === '/pr') return send2(200, await session.pullRequest({ ...body, origin: `http://${req.headers.host}` }));
+        // The project as a .zip with every edit in it. A POST (with JSON), so another website can't start one.
+        if (route === '/download') return sendZip(webRoot, res);
         if (route === '/inspect') return send(200, editor.describe(body.loc, body.dom));
         // Edit values are numbers, words or lists, never objects: anything else would end up as nonsense classes.
         if ((route === '/edit' || route === '/ai/apply') && [body, ...(body.edits || [])].some((e) => (e?.ops || []).some((o) => !o || typeof o.prop !== 'string' || (o.value && typeof o.value === 'object' && !Array.isArray(o.value))))) return send(400, { error: 'That change has a value Tovi can’t use.' });
