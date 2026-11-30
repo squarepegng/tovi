@@ -9,13 +9,14 @@
   },
   "scripts": {
     "dev": "node bin/kerf.mjs",
-    "test": "node --test test/engine.test.mjs"
+    "test": "TOVI_LOG_DIR=\"${TMPDIR:-/tmp}/tovi-test-logs\" node --test test/*.test.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.135.0",
     "@babel/parser": "^7.26.3",
+    "html-to-image": "1.11.11",
     "magic-string": "^0.30.17",
-    "puppeteer-core": "^24.43.1",
+    "puppeteer-core": "^25.17.0",
     "zod": "^4.6.7"
   },
   "engines": {

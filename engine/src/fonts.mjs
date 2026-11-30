@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseCode, walk } from './ast.mjs';
+import { mainCss } from './tailwind4.mjs';
 import { KerfError } from './edit.mjs';
 
 const TW_CONFIGS = ['tailwind.config.js', 'tailwind.config.mjs', 'tailwind.config.cjs', 'tailwind.config.ts', 'tailwind.config.mts', 'tailwind.config.cts'];
@@ -35,7 +36,11 @@ export function htmlWithFont(html, spec) {
     return html.replace(url, next);
   }
   const head = html.match(/\n([ \t]*)<\/head>/);
-  if (!head) return null;
+  if (!head) {
+    // Everything on one line (some generators write index.html that way): add the tags just before </head>.
+    if (!/<\/head>/i.test(html)) return null;
+    return html.replace(/<\/head>/i, `<link rel="preconnect" href="https://fonts.googleapis.com" /><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin /><link href="https://fonts.googleapis.com/css2?family=${spec}&display=swap" rel="stylesheet" /></head>`);
+  }
   const ind = head[1] + '  ';
   const add = `${ind}<link rel="preconnect" href="https://fonts.googleapis.com" />\n${ind}<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />\n${ind}<link href="https://fonts.googleapis.com/css2?family=${spec}&display=swap" rel="stylesheet" />\n`;
   return html.replace(/\n([ \t]*)<\/head>/, `\n${add}$1</head>`);
@@ -91,6 +96,22 @@ export function configWithFont(src, file, key, family, fallback) {
   return addTo(host, `fontFamily: {\n${ind}  ${name}: ${value},\n${ind}}`);
 }
 
+// Tailwind v4: add `--font-<key>: "Family", fallback;` to the file's own @theme block (not `@theme inline`),
+// or a new @theme block right after the Tailwind import.
+export function cssWithFont(css, key, family, fallback) {
+  const line = `--font-${key}: "${family}", ${fallback};`;
+  const block = css.match(/@theme(\s+static)?\s*\{([^}]*)\}/);
+  if (block) {
+    const body = block[2], ind = (body.match(/\n([ \t]+)--/) || [, '  '])[1];
+    const at = block.index + block[0].lastIndexOf('}');
+    const before = css.slice(0, at).replace(/\s*$/, '');
+    return `${before}\n${ind}${line}\n${css.slice(at)}`;
+  }
+  const imp = css.match(/@import\s+["']tailwindcss[^;]*;[^\n]*\n?/);
+  const at = imp ? imp.index + imp[0].length : 0;
+  return `${css.slice(0, at)}\n@theme {\n  ${line}\n}\n${css.slice(at)}`;
+}
+
 export async function googleFontFiles(webRoot, theme, family, category) {
   family = String(family || '').trim().replace(/\s+/g, ' ');
   if (!/^[A-Za-z0-9][A-Za-z0-9 ]{1,48}$/.test(family)) throw new KerfError('Type a Google Font name, like “Playfair Display”.');
@@ -107,6 +128,13 @@ export async function googleFontFiles(webRoot, theme, family, category) {
     const g = globalCss(webRoot);
     if (!g) throw new KerfError('Tovi couldn’t find where this app loads its styles, so it can’t add the font.');
     if (!g.css.includes(`family=${plus(family)}`)) files.set(g.p, `@import url('https://fonts.googleapis.com/css2?family=${spec}&display=swap');\n${g.css}`);
+  }
+  // Tailwind v4: fonts are theme variables in the CSS (--font-display: …), next to @import "tailwindcss".
+  if (theme.version >= 4) {
+    const main = mainCss(webRoot);
+    if (!main) throw new KerfError('Tovi couldn’t find the CSS file that loads Tailwind, so it can’t add the font.');
+    files.set(main, cssWithFont(files.get(main) ?? fs.readFileSync(main, 'utf8'), key, family, FALLBACK[category] || 'sans-serif'));
+    return { key, family, files };
   }
   const cfg = TW_CONFIGS.map((f) => path.join(webRoot, f)).find((f) => fs.existsSync(f));
   if (!cfg) throw new KerfError('This project has no tailwind.config to add the font to.');

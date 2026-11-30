@@ -25,6 +25,8 @@
       }
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.error || r.statusText);
+      // The change was made but its history couldn't be saved: say so once, plainly.
+      if (j && j.saveError && S.saveErr !== j.saveError) { S.saveErr = j.saveError; toast(j.saveError, '', true); }
       return j;
     }
   };
@@ -108,14 +110,27 @@
   };
   const CSSPROP = { bg: 'backgroundColor', color: 'color', borderC: 'borderTopColor' };
   // The element's colour for a property, with its transparency.
+  // Any CSS colour → [r, g, b, a 0–1]. Browsers report Tailwind v4 colours as oklch(), not rgb(), so anything
+  // that isn't plain rgb() is drawn on a 1×1 canvas and read back as sRGB.
+  const RGBA_CV = document.createElement('canvas'); RGBA_CV.width = RGBA_CV.height = 1;
+  const RGBA_CX = RGBA_CV.getContext('2d', { willReadFrequently: true });
+  function rgbaOf(c) {
+    const s = String(c || '').trim();
+    if (!s || s === 'transparent') return [0, 0, 0, 0];
+    if (/^rgba?\(/i.test(s)) { const m = s.match(/[\d.]+/g) || []; return [+m[0] || 0, +m[1] || 0, +m[2] || 0, m.length > 3 ? +m[3] : 1]; }
+    RGBA_CX.clearRect(0, 0, 1, 1); RGBA_CX.fillStyle = '#000'; RGBA_CX.fillStyle = s; RGBA_CX.fillRect(0, 0, 1, 1);
+    const d = RGBA_CX.getImageData(0, 0, 1, 1).data;
+    return [d[0], d[1], d[2], Math.round((d[3] / 255) * 100) / 100];
+  }
+  const rgbaNums = (c) => { const v = rgbaOf(c); return v[3] < 1 ? v.map(String) : v.slice(0, 3).map(String); };
   function colorNow(p) {
-    const m = S.sel?.el?.isConnected ? String(cs(S.sel.el)[CSSPROP[p]] || '').match(/[\d.]+/g) : null;
+    const m = S.sel?.el?.isConnected ? rgbaNums(cs(S.sel.el)[CSSPROP[p]] || 'rgb(255,255,255)') : null;
     if (!m) return { hex: 'FFFFFF', a: 100 };
     return { hex: m.slice(0, 3).map((x) => ('0' + Math.round(+x).toString(16)).slice(-2)).join('').toUpperCase(), a: m.length > 3 ? Math.round(+m[3] * 100) : 100 };
   }
   const cpOut = (c) => '#' + hsvToHex(c.h, c.s, c.v) + (c.a >= 100 ? '' : ('0' + Math.round(c.a * 2.55).toString(16)).slice(-2).toUpperCase());
   const rgbHex = (c) => {
-    const m = String(c).match(/[\d.]+/g);
+    const m = String(c || '').trim() ? rgbaNums(c) : null;
     if (!m) return '';
     if (m.length > 3 && +m[3] === 0) return 'transparent';
     return '#' + m.slice(0, 3).map((x) => ('0' + Math.round(+x).toString(16)).slice(-2)).join('').toUpperCase();
@@ -181,7 +196,7 @@
     if (!el?.isConnected) return out;
     const layers = cs(el).boxShadow.split(/,(?![^(]*\))/).map((x) => x.trim()).filter((x) => x && x !== 'none');
     for (const l of layers) {
-      const col = l.match(/rgba?\([^)]*\)/)?.[0] || 'rgb(0,0,0)', m = col.match(/[\d.]+/g).map(Number);
+      const col = l.match(/(rgba?|oklch|oklab|lab|lch|color|hsla?)\([^)]*\)/)?.[0] || 'rgb(0,0,0)', m = rgbaOf(col);
       const a = m.length > 3 ? m[3] : 1, n = l.replace(col, '').match(/-?[\d.]+px/g)?.map(parseFloat) || [];
       if (!a || (!n.some(Boolean))) continue;
       return { inset: /inset/.test(l), x: n[0] || 0, y: n[1] || 0, blur: n[2] || 0, spread: n[3] || 0, hex: m.slice(0, 3).map((x) => ('0' + Math.round(x).toString(16)).slice(-2)).join('').toUpperCase(), a: Math.round(a * 100) };
@@ -213,7 +228,7 @@
     const doc = D || document, probe = doc.createElement('span');
     probe.style.color = String(css || '#000').replace('<alpha-value>', '1');
     doc.body.appendChild(probe);
-    const m = getComputedStyle(probe).color.match(/[\d.]+/g) || ['0', '0', '0'];
+    const m = rgbaNums(getComputedStyle(probe).color);
     probe.remove();
     return { hex: m.slice(0, 3).map((x) => ('0' + Math.round(+x).toString(16)).slice(-2)).join('').toUpperCase(), a: m.length > 3 ? Math.round(+m[3] * 100) : 100 };
   }
@@ -470,14 +485,49 @@
   const q = (loc) => `[data-kerf="${CSS.escape(loc)}"],[data-kerf-use="${CSS.escape(loc)}"]`;
   const sameLoc = (el) => (D ? D.querySelectorAll(defOf(el) ? `[data-kerf="${CSS.escape(defOf(el))}"]` : `[data-kerf-use="${CSS.escape(useOf(el))}"]`) : []);
 
-  async function select(el) {
+  // First edit, guided once: select → change → hand off. One quiet pill above the toolbar, never in the way;
+  // × or Esc ends it for good. Kept in this browser (kerf.coach).
+  const COACH = ['Click anything on the screen to select it', 'Now change something on the right, like padding or colour', 'Looks right? Hand off sends it to your developers as a pull request'];
+  const coachAt = () => { try { const v = localStorage.getItem('kerf.coach'); return v === 'done' ? -1 : +v || 0; } catch { return -1; } };
+  function coach(step) {
+    const now = coachAt();
+    if (now < 0 || (step != null && step <= now && step !== 0)) { if (step == null) renderCoach(); return; }
+    if (step != null) { try { localStorage.setItem('kerf.coach', step >= COACH.length ? 'done' : String(step)); } catch {} }
+    renderCoach();
+  }
+  function renderCoach() {
+    let el = $('coach');
+    const at = coachAt();
+    if (at < 0 || S.mode !== 'edit') { el?.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.id = 'coach'; el.setAttribute('role', 'status'); document.body.appendChild(el); }
+    el.innerHTML = `<span class="cN">${at + 1}/3</span><span>${COACH[at]}</span><button data-act="coachEnd" aria-label="Stop the tips" title="Stop the tips">${ico('x', 12)}</button>`;
+    placeCoach();
+  }
+  // Centred over the toolbar (which is centred over the canvas, not the window), with clear space above it.
+  // Measured after the toolbar has drawn, and again whenever the window or the toolbar moves, so it never
+  // keeps a stale spot half off the screen.
+  function placeCoach() {
+    const el = $('coach');
+    const bar = $('bar')?.getBoundingClientRect();
+    if (!el || !bar?.width) return;
+    el.style.left = `${bar.left + bar.width / 2}px`;
+    el.style.bottom = `${innerHeight - bar.top + 10}px`;
+  }
+  addEventListener('resize', placeCoach);
+  document.addEventListener('transitionend', (e) => { if (e.target?.id === 'bar') placeCoach(); });
+  const coachEnd = () => { try { localStorage.setItem('kerf.coach', 'done'); } catch {} $('coach')?.remove(); };
+  async function select(el, { page = false } = {}) {
     S.srcScope = 'key';
     S.iconQ = null;
     closeIconPop?.();
     if (!el) { S.multi = []; S.sel = null; S.cpick = S.cp = null; renderPanel(); renderLayers(); chatCtx(); return; }
-    S.pageSel = false;
+    if (coachAt() === 0 && !page) coach(1);
+    S.pageSel = page;
+    S.clsScope = null;
     const list = [...sameLoc(el)], prev = S.sel;
-    S.sel = { el, def: defOf(el), use: useOf(el), idx: Math.max(0, list.indexOf(el)), repeat: list.length, defInfo: null, useInfo: null, path: pathOf(el) };
+    S.ctxOff = false;
+    S.sel = { el, def: defOf(el), use: useOf(el), idx: Math.max(0, list.indexOf(el)), repeat: list.length, defInfo: null, useInfo: null, path: pathOf(el), page };
+    if (page) { S.sel.def = PAGE_LOC; S.sel.use = null; S.sel.repeat = 1; S.scope = 'all'; }
     // "This one" / "Only here" is a choice for one element: a new selection starts from the default again
     // (all copies, every look-alike), so edits keep reaching every copy unless you choose otherwise.
     if (!prev || prev.def !== S.sel.def || prev.use !== S.sel.use) {
@@ -505,9 +555,16 @@
     const t = (el.innerText || '').split('\n').map((x) => x.trim()).find(Boolean);
     return t ? `${n} “${t.length > 28 ? t.slice(0, 27) + '…' : t}”` : n;
   }
+  // The chat talks about the selection unless the designer removed it from the chip (then: the whole screen).
+  const useSel = () => !!S.sel && !S.ctxOff && !S.sel.page;
+  function ctxChip() {
+    if (useSel()) return `<span class="kcCtx" title="Tovi is talking about this. Remove it to just chat.">${ico('frame', 12)}<span class="kcCtxT">${esc(ctxName(S.sel.el))}</span><button type="button" class="kcCtxX" data-act2="ctxOff" aria-label="Remove the selection from this message">${ico('x', 10)}</button></span>`;
+    // Nothing selected: no chip, just chat. (A selection you removed can be added back.)
+    return S.sel && !S.sel.page ? `<button type="button" class="kcCtxAdd" data-act2="ctxOn" title="Ask about ${esc(ctxName(S.sel.el))}">${ico('plus', 11)}Selection</button>` : '';
+  }
   function chatCtx() {
-    const c = document.querySelector('#lbody .kcCtx');
-    if (c) c.innerHTML = `${ico(S.sel ? 'frame' : 'desktop', 12)}${S.sel ? esc(ctxName(S.sel.el)) : 'Whole screen'}`;
+    const c = document.querySelector('#lbody .kcTop');
+    if (c) c.innerHTML = ctxChip();
   }
   // Where this instance of a component is used. Components that don't pass their props through to the HTML
   // leave no tag on the page, but React (in development) still knows each element's component and its props.
@@ -582,7 +639,7 @@
     }
     s.defInfo = d;
     s.useInfo = u;
-    s.similar = similarOf(s.el);
+    s.similar = s.page ? [] : similarOf(s.el);
     renderPanel();
   }
   // After an edit the app re-renders and the element may be a new node: find it again.
@@ -633,7 +690,7 @@
     }
     try {
       // Look-alikes follow style changes (never text or component properties, which are each their own).
-      const alike = !S.multi.length && S.simScope === 'all' && change.ops?.length && change.text == null && !change.props?.length ? (S.sel?.similar || []).filter((x) => x.isConnected) : [];
+      const alike = S.clsScope && !S.multi.length && change.ops?.length && change.text == null && !change.props?.length ? clsGroup(S.clsScope).filter((x) => x !== S.sel?.el) : !S.multi.length && S.simScope === 'all' && change.ops?.length && change.text == null && !change.props?.length ? (S.sel?.similar || []).filter((x) => x.isConnected) : [];
       const group = S.multi.length ? S.multi : alike.map((el) => ({ el, def: defOf(el), use: useOf(el) }));
       if (group.length) {
         // Several at once: apply the same change to each one, in a safe order, as one undo step.
@@ -664,6 +721,7 @@
     if (S.sel?.el && stillShows(S.sel.el)) await commit({ ops: override });
   }
   function afterEdit() {
+    if (coachAt() === 1) coach(2);
     // Give Vite and Tailwind a moment to reload, then show the real result.
     [250, 700, 1500].forEach((ms) => setTimeout(() => { clearPreview(); refind(); loadInfo(); renderLayers(); }, ms));
     refreshVersions();
@@ -799,9 +857,11 @@
   };
   // Icons: Lucide (lucide.dev, ISC licence) for everything common, Tovi's own drawings only for its special
   // field icons and marks. Every icon draws its lines at the same 1.25px on screen, whatever its size.
-  const LU = {"play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\" />","edit":"<path d=\"M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z\" /> <path d=\"M21 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6\" />","undo":"<path d=\"M9 14 4 9l5-5\" /> <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\" />","cursor":"<path d=\"M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z\" />","editFrame":"<path d=\"M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z\" /> <path d=\"M5 3a2 2 0 0 0-2 2\" /> <path d=\"M19 3a2 2 0 0 1 2 2\" /> <path d=\"M5 21a2 2 0 0 1-2-2\" /> <path d=\"M9 3h1\" /> <path d=\"M9 21h2\" /> <path d=\"M14 3h1\" /> <path d=\"M3 9v1\" /> <path d=\"M21 9v2\" /> <path d=\"M3 14v1\" />","tap":"<path d=\"M22 14a8 8 0 0 1-8 8\" /> <path d=\"M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2\" /> <path d=\"M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1\" /> <path d=\"M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10\" /> <path d=\"M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />","hand":"<path d=\"M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2\" /> <path d=\"M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2\" /> <path d=\"M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8\" /> <path d=\"M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />","task":"<path d=\"M13 5h8\" /> <path d=\"M13 12h8\" /> <path d=\"M13 19h8\" /> <path d=\"m3 17 2 2 4-4\" /> <path d=\"m3 7 2 2 4-4\" />","list":"<path d=\"M3 5h.01\" /> <path d=\"M3 12h.01\" /> <path d=\"M3 19h.01\" /> <path d=\"M8 5h13\" /> <path d=\"M8 12h13\" /> <path d=\"M8 19h13\" />","up":"<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","minus":"<path d=\"M5 12h14\" />","chev":"<path d=\"m6 9 6 6 6-6\" />","chevR":"<path d=\"m9 18 6-6-6-6\" />","alL":"<path d=\"M21 5H3\" /> <path d=\"M15 12H3\" /> <path d=\"M17 19H3\" />","alC":"<path d=\"M21 5H3\" /> <path d=\"M17 12H7\" /> <path d=\"M19 19H5\" />","alR":"<path d=\"M21 5H3\" /> <path d=\"M21 12H9\" /> <path d=\"M21 19H7\" />","corners":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" /> <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" /> <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" /> <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" />","opa":"<circle cx=\"15\" cy=\"9\" r=\"7\" /> <circle cx=\"9\" cy=\"15\" r=\"7\" />","comp":"<path d=\"M15.536 11.293a1 1 0 0 0 0 1.414l2.376 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z\" /> <path d=\"M2.297 11.293a1 1 0 0 0 0 1.414l2.377 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414L6.088 8.916a1 1 0 0 0-1.414 0z\" /> <path d=\"M8.916 17.912a1 1 0 0 0 0 1.415l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.415l-2.377-2.376a1 1 0 0 0-1.414 0z\" /> <path d=\"M8.916 4.674a1 1 0 0 0 0 1.414l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z\" />","frame":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />","text":"<path d=\"M12 4v16\" /> <path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\" /> <path d=\"M9 20h6\" />","spark":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" />","pen":"<path d=\"M13 21h8\" /> <path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />","pin":"<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" /> <circle cx=\"12\" cy=\"10\" r=\"3\" />","box":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />","circle":"<circle cx=\"12\" cy=\"12\" r=\"10\" />","arrow":"<path d=\"M13 5H19V11\" /> <path d=\"M19 5L5 19\" />","history":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" /> <path d=\"M12 7v5l4 2\" />","desktop":"<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" /> <line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" />","tablet":"<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\" ry=\"2\" /> <line x1=\"12\" x2=\"12.01\" y1=\"18\" y2=\"18\" />","mobile":"<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\" /> <path d=\"M12 18h.01\" />","branch":"<path d=\"M15 6a9 9 0 0 0-9 9V3\" /> <circle cx=\"18\" cy=\"6\" r=\"3\" /> <circle cx=\"6\" cy=\"18\" r=\"3\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","eye":"<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","dots":"<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />","gear":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","diag":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" /> <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" /> <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" /> <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" /> <path d=\"m16 16-1.9-1.9\" />","comment":"<path d=\"M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719\" />","addEl":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M8 12h8\" /> <path d=\"M12 8v8\" />","sidebar":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" />","trash":"<path d=\"M10 11v6\" /> <path d=\"M14 11v6\" /> <path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /> <path d=\"M3 6h18\" /> <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" />","dup":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />","rotate":"<path d=\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" />","swap":"<path d=\"M8 3 4 7l4 4\" /> <path d=\"M4 7h16\" /> <path d=\"m16 21 4-4-4-4\" /> <path d=\"M20 17H4\" />","image":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />","code":"<path d=\"m16 18 6-6-6-6\" /> <path d=\"m8 6-6 6 6 6\" />","search":"<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />","heading":"<path d=\"M18 20V4\" /> <path d=\"M6 12H18\" /> <path d=\"M6 20V4\" />","button":"<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\" />","zin":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","clip":"<path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\" />","mic":"<path d=\"M12 19v3\" /> <path d=\"M19 10v2a7 7 0 0 1-14 0v-2\" /> <rect x=\"9\" y=\"2\" width=\"6\" height=\"13\" rx=\"3\" />","reload":"<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />","lh":"<path d=\"M15 14H9\" /> <path d=\"M21 21H3\" /> <path d=\"M21 3H3\" /> <path d=\"m8 16 3.453-7.648a.6.6 0 011.094.001L16 16\" />","ls":"<path d=\"M15 14H9\" /> <path d=\"M21 3v18\" /> <path d=\"M3 3v18\" /> <path d=\"m8 16 3.453-7.648a.6.6 0 011.094.001L16 16\" />","down":"<path d=\"M12 5v14\" /> <path d=\"m19 12-7 7-7-7\" />","group":"<path d=\"M3 7V5c0-1.1.9-2 2-2h2\" /> <path d=\"M17 3h2c1.1 0 2 .9 2 2v2\" /> <path d=\"M21 17v2c0 1.1-.9 2-2 2h-2\" /> <path d=\"M7 21H5c-1.1 0-2-.9-2-2v-2\" /> <rect width=\"7\" height=\"5\" x=\"7\" y=\"7\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"10\" y=\"12\" rx=\"1\" />","ungroup":"<rect width=\"8\" height=\"6\" x=\"5\" y=\"4\" rx=\"1\" /> <rect width=\"8\" height=\"6\" x=\"11\" y=\"14\" rx=\"1\" />","parent":"<polyline points=\"14 9 9 4 4 9\" /> <path d=\"M20 20h-7a4 4 0 0 1-4-4V4\" />","shapes":"<path d=\"M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z\" /> <rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\" /> <circle cx=\"17.5\" cy=\"17.5\" r=\"3.5\" />","sliders":"<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\" /> <line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\" /> <line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\" /> <line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\" /> <line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\" /> <line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\" /> <line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\" /> <line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\" /> <line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\" />","grid":"<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\" />","underline":"<path d=\"M6 4v6a6 6 0 0 0 12 0V4\" /> <line x1=\"4\" x2=\"20\" y1=\"20\" y2=\"20\" />","strike":"<path d=\"M16 4H9a3 3 0 0 0-2.83 4\" /> <path d=\"M14 12a4 4 0 0 1 0 8H6\" /> <line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\" />","caseUp":"<path d=\"m3 15 4-8 4 8\" /> <path d=\"M4 13h6\" /> <path d=\"M15 11h4.5a2 2 0 0 1 0 4H15V7h4a2 2 0 0 1 0 4\" />","eyeOff":"<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\" /> <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" /> <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" /> <path d=\"m2 2 20 20\" />","upload":"<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <polyline points=\"17 8 12 3 7 8\" /> <line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\" />","link":"<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\" /> <path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\" />"};
+  const LU = {"play":"<path d=\"M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z\" />","edit":"<path d=\"M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z\" /> <path d=\"M21 11V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h6\" />","undo":"<path d=\"M9 14 4 9l5-5\" /> <path d=\"M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11\" />","cursor":"<path d=\"M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z\" />","editFrame":"<path d=\"M12.034 12.681a.498.498 0 0 1 .647-.647l9 3.5a.5.5 0 0 1-.033.943l-3.444 1.068a1 1 0 0 0-.66.66l-1.067 3.443a.5.5 0 0 1-.943.033z\" /> <path d=\"M5 3a2 2 0 0 0-2 2\" /> <path d=\"M19 3a2 2 0 0 1 2 2\" /> <path d=\"M5 21a2 2 0 0 1-2-2\" /> <path d=\"M9 3h1\" /> <path d=\"M9 21h2\" /> <path d=\"M14 3h1\" /> <path d=\"M3 9v1\" /> <path d=\"M21 9v2\" /> <path d=\"M3 14v1\" />","tap":"<path d=\"M22 14a8 8 0 0 1-8 8\" /> <path d=\"M18 11v-1a2 2 0 0 0-2-2a2 2 0 0 0-2 2\" /> <path d=\"M14 10V9a2 2 0 0 0-2-2a2 2 0 0 0-2 2v1\" /> <path d=\"M10 9.5V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v10\" /> <path d=\"M18 11a2 2 0 1 1 4 0v3a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />","hand":"<path d=\"M18 11V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2\" /> <path d=\"M14 10V4a2 2 0 0 0-2-2a2 2 0 0 0-2 2v2\" /> <path d=\"M10 10.5V6a2 2 0 0 0-2-2a2 2 0 0 0-2 2v8\" /> <path d=\"M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15\" />","task":"<path d=\"M13 5h8\" /> <path d=\"M13 12h8\" /> <path d=\"M13 19h8\" /> <path d=\"m3 17 2 2 4-4\" /> <path d=\"m3 7 2 2 4-4\" />","list":"<path d=\"M3 5h.01\" /> <path d=\"M3 12h.01\" /> <path d=\"M3 19h.01\" /> <path d=\"M8 5h13\" /> <path d=\"M8 12h13\" /> <path d=\"M8 19h13\" />","up":"<path d=\"m5 12 7-7 7 7\" /> <path d=\"M12 19V5\" />","x":"<path d=\"M18 6 6 18\" /> <path d=\"m6 6 12 12\" />","plus":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","minus":"<path d=\"M5 12h14\" />","chev":"<path d=\"m6 9 6 6 6-6\" />","chevR":"<path d=\"m9 18 6-6-6-6\" />","alL":"<path d=\"M21 5H3\" /> <path d=\"M15 12H3\" /> <path d=\"M17 19H3\" />","alC":"<path d=\"M21 5H3\" /> <path d=\"M17 12H7\" /> <path d=\"M19 19H5\" />","alR":"<path d=\"M21 5H3\" /> <path d=\"M21 12H9\" /> <path d=\"M21 19H7\" />","corners":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" /> <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" /> <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" /> <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" />","opa":"<circle cx=\"15\" cy=\"9\" r=\"7\" /> <circle cx=\"9\" cy=\"15\" r=\"7\" />","comp":"<path d=\"M15.536 11.293a1 1 0 0 0 0 1.414l2.376 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z\" /> <path d=\"M2.297 11.293a1 1 0 0 0 0 1.414l2.377 2.377a1 1 0 0 0 1.414 0l2.377-2.377a1 1 0 0 0 0-1.414L6.088 8.916a1 1 0 0 0-1.414 0z\" /> <path d=\"M8.916 17.912a1 1 0 0 0 0 1.415l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.415l-2.377-2.376a1 1 0 0 0-1.414 0z\" /> <path d=\"M8.916 4.674a1 1 0 0 0 0 1.414l2.377 2.376a1 1 0 0 0 1.414 0l2.377-2.376a1 1 0 0 0 0-1.414l-2.377-2.377a1 1 0 0 0-1.414 0z\" />","frame":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />","text":"<path d=\"M12 4v16\" /> <path d=\"M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2\" /> <path d=\"M9 20h6\" />","spark":"<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" />","pen":"<path d=\"M13 21h8\" /> <path d=\"M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z\" />","pin":"<path d=\"M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0\" /> <circle cx=\"12\" cy=\"10\" r=\"3\" />","box":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" />","circle":"<circle cx=\"12\" cy=\"12\" r=\"10\" />","arrow":"<path d=\"M13 5H19V11\" /> <path d=\"M19 5L5 19\" />","history":"<path d=\"M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8\" /> <path d=\"M3 3v5h5\" /> <path d=\"M12 7v5l4 2\" />","desktop":"<rect width=\"20\" height=\"14\" x=\"2\" y=\"3\" rx=\"2\" /> <line x1=\"8\" x2=\"16\" y1=\"21\" y2=\"21\" /> <line x1=\"12\" x2=\"12\" y1=\"17\" y2=\"21\" />","tablet":"<rect width=\"16\" height=\"20\" x=\"4\" y=\"2\" rx=\"2\" ry=\"2\" /> <line x1=\"12\" x2=\"12.01\" y1=\"18\" y2=\"18\" />","mobile":"<rect width=\"14\" height=\"20\" x=\"5\" y=\"2\" rx=\"2\" ry=\"2\" /> <path d=\"M12 18h.01\" />","branch":"<path d=\"M15 6a9 9 0 0 0-9 9V3\" /> <circle cx=\"18\" cy=\"6\" r=\"3\" /> <circle cx=\"6\" cy=\"18\" r=\"3\" />","check":"<path d=\"M20 6 9 17l-5-5\" />","eye":"<path d=\"M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","dots":"<circle cx=\"12\" cy=\"12\" r=\"1\" /> <circle cx=\"19\" cy=\"12\" r=\"1\" /> <circle cx=\"5\" cy=\"12\" r=\"1\" />","gear":"<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" />","diag":"<path d=\"M3 7V5a2 2 0 0 1 2-2h2\" /> <path d=\"M17 3h2a2 2 0 0 1 2 2v2\" /> <path d=\"M21 17v2a2 2 0 0 1-2 2h-2\" /> <path d=\"M7 21H5a2 2 0 0 1-2-2v-2\" /> <circle cx=\"12\" cy=\"12\" r=\"3\" /> <path d=\"m16 16-1.9-1.9\" />","comment":"<path d=\"M4 20V11.5A7.5 7.5 0 0 1 11.5 4h1A7.5 7.5 0 0 1 20 11.5v1a7.5 7.5 0 0 1-7.5 7.5z\" />","addEl":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M8 12h8\" /> <path d=\"M12 8v8\" />","sidebar":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" /> <path d=\"M9 3v18\" />","trash":"<path d=\"M10 11v6\" /> <path d=\"M14 11v6\" /> <path d=\"M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6\" /> <path d=\"M3 6h18\" /> <path d=\"M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2\" />","dup":"<rect width=\"14\" height=\"14\" x=\"8\" y=\"8\" rx=\"2\" ry=\"2\" /> <path d=\"M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2\" />","rotate":"<path d=\"M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" />","swap":"<path d=\"M8 3 4 7l4 4\" /> <path d=\"M4 7h16\" /> <path d=\"m16 21 4-4-4-4\" /> <path d=\"M20 17H4\" />","image":"<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\" ry=\"2\" /> <circle cx=\"9\" cy=\"9\" r=\"2\" /> <path d=\"m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21\" />","code":"<path d=\"m16 18 6-6-6-6\" /> <path d=\"m8 6-6 6 6 6\" />","search":"<path d=\"m21 21-4.34-4.34\" /> <circle cx=\"11\" cy=\"11\" r=\"8\" />","heading":"<path d=\"M18 20V4\" /> <path d=\"M6 12H18\" /> <path d=\"M6 20V4\" />","button":"<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\" />","zin":"<path d=\"M5 12h14\" /> <path d=\"M12 5v14\" />","clip":"<path d=\"m16 6-8.414 8.586a2 2 0 0 0 2.829 2.829l8.414-8.586a4 4 0 1 0-5.657-5.657l-8.379 8.551a6 6 0 1 0 8.485 8.485l8.379-8.551\" />","mic":"<path d=\"M12 19v3\" /> <path d=\"M19 10v2a7 7 0 0 1-14 0v-2\" /> <rect x=\"9\" y=\"2\" width=\"6\" height=\"13\" rx=\"3\" />","reload":"<path d=\"M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8\" /> <path d=\"M21 3v5h-5\" /> <path d=\"M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16\" /> <path d=\"M8 16H3v5\" />","lh":"<path d=\"M15 14H9\" /> <path d=\"M21 21H3\" /> <path d=\"M21 3H3\" /> <path d=\"m8 16 3.453-7.648a.6.6 0 011.094.001L16 16\" />","ls":"<path d=\"M15 14H9\" /> <path d=\"M21 3v18\" /> <path d=\"M3 3v18\" /> <path d=\"m8 16 3.453-7.648a.6.6 0 011.094.001L16 16\" />","down":"<path d=\"M12 5v14\" /> <path d=\"m19 12-7 7-7-7\" />","group":"<path d=\"M3 7V5c0-1.1.9-2 2-2h2\" /> <path d=\"M17 3h2c1.1 0 2 .9 2 2v2\" /> <path d=\"M21 17v2c0 1.1-.9 2-2 2h-2\" /> <path d=\"M7 21H5c-1.1 0-2-.9-2-2v-2\" /> <rect width=\"7\" height=\"5\" x=\"7\" y=\"7\" rx=\"1\" /> <rect width=\"7\" height=\"5\" x=\"10\" y=\"12\" rx=\"1\" />","ungroup":"<rect width=\"8\" height=\"6\" x=\"5\" y=\"4\" rx=\"1\" /> <rect width=\"8\" height=\"6\" x=\"11\" y=\"14\" rx=\"1\" />","parent":"<polyline points=\"14 9 9 4 4 9\" /> <path d=\"M20 20h-7a4 4 0 0 1-4-4V4\" />","shapes":"<path d=\"M8.3 10a.7.7 0 0 1-.626-1.079L11.4 3a.7.7 0 0 1 1.198-.043L16.3 8.9a.7.7 0 0 1-.572 1.1Z\" /> <rect x=\"3\" y=\"14\" width=\"7\" height=\"7\" rx=\"1\" /> <circle cx=\"17.5\" cy=\"17.5\" r=\"3.5\" />","sliders":"<line x1=\"21\" x2=\"14\" y1=\"4\" y2=\"4\" /> <line x1=\"10\" x2=\"3\" y1=\"4\" y2=\"4\" /> <line x1=\"21\" x2=\"12\" y1=\"12\" y2=\"12\" /> <line x1=\"8\" x2=\"3\" y1=\"12\" y2=\"12\" /> <line x1=\"21\" x2=\"16\" y1=\"20\" y2=\"20\" /> <line x1=\"12\" x2=\"3\" y1=\"20\" y2=\"20\" /> <line x1=\"14\" x2=\"14\" y1=\"2\" y2=\"6\" /> <line x1=\"8\" x2=\"8\" y1=\"10\" y2=\"14\" /> <line x1=\"16\" x2=\"16\" y1=\"18\" y2=\"22\" />","grid":"<rect width=\"7\" height=\"7\" x=\"3\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"14\" y=\"3\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"14\" y=\"14\" rx=\"1\" /> <rect width=\"7\" height=\"7\" x=\"3\" y=\"14\" rx=\"1\" />","underline":"<path d=\"M6 4v6a6 6 0 0 0 12 0V4\" /> <line x1=\"4\" x2=\"20\" y1=\"20\" y2=\"20\" />","strike":"<path d=\"M16 4H9a3 3 0 0 0-2.83 4\" /> <path d=\"M14 12a4 4 0 0 1 0 8H6\" /> <line x1=\"4\" x2=\"20\" y1=\"12\" y2=\"12\" />","caseUp":"<path d=\"m3 15 4-8 4 8\" /> <path d=\"M4 13h6\" /> <path d=\"M15 11h4.5a2 2 0 0 1 0 4H15V7h4a2 2 0 0 1 0 4\" />","eyeOff":"<path d=\"M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.747 10.747 0 0 1-1.444 2.49\" /> <path d=\"M14.084 14.158a3 3 0 0 1-4.242-4.242\" /> <path d=\"M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143\" /> <path d=\"m2 2 20 20\" />","devices":"<path d=\"M18 8V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h8\" /> <path d=\"M10 19v-3.96 3.15\" /> <path d=\"M7 19h5\" /> <rect width=\"6\" height=\"10\" x=\"16\" y=\"12\" rx=\"2\" />","appWin":"<rect x=\"2\" y=\"4\" width=\"20\" height=\"16\" rx=\"2\" /> <path d=\"M10 4v4\" /> <path d=\"M2 8h20\" /> <path d=\"M6 4v4\" />","download":"<path d=\"M12 15V3\" /> <path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <path d=\"m7 10 5 5 5-5\" />","upload":"<path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\" /> <polyline points=\"17 8 12 3 7 8\" /> <line x1=\"12\" x2=\"12\" y1=\"3\" y2=\"15\" />","link":"<path d=\"M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71\" /> <path d=\"M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71\" />"};
   const LINE = 1.25;
-  const ico = (n, s = 14) => LU[n]
+  // Tovi's mascot: its picture in the chat. The logo is the same mascot, trimmed, at its natural shape (117 × 96).
+  const TOVI_PIC = 'data:image/png;base64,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';
+  const ico = (n, s = 14) => n === 'kerf' ? `<img class="toviLogo" src="/__kerf/tovi-logo.png" width="${Math.round((s + 4) * 117 / 96)}" height="${s + 4}" alt="" aria-hidden="true">` : LU[n]
     ? `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${(LINE * 24 / s).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${LU[n]}</svg>`
     : `<svg width="${s}" height="${s}" viewBox="0 0 16 16" stroke-width="${(LINE * 16 / s).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${String(IC[n] || '').replace(/ stroke-width="[\d.]+"/g, '')}</svg>`;
   const cornerIco = (deg) => `<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><g transform="rotate(${deg} 8 8)">${IC.rad}</g></svg>`;
@@ -811,6 +871,149 @@
 
   /* ---------- top bar ---------- */
   const DEVICES = { desktop: 1280, tablet: 820, mobile: 390 };
+  // Preview settings, like Figma's: a kind (desktop or mobile), a viewport preset, and its width and height.
+  // Fullscreen (no width) fills the canvas edge to edge. S.device follows the width, for "Desktop only" edits.
+  const VIEWPORTS = {
+    desktop: [['full', 'Fullscreen', null, null], ['d1440', 'Desktop', 1440, 900], ['d1280', 'Laptop', 1280, 800], ['d1024', 'Small laptop', 1024, 768], ['t820', 'Tablet (iPad Air)', 820, 1180]],
+    mobile: [['i402', 'iPhone 16 Pro', 402, 874], ['i440', 'iPhone 16 Pro Max', 440, 956], ['i375', 'iPhone SE', 375, 667], ['a412', 'Android', 412, 915]],
+  };
+  S.vw = null; S.vh = null; S.vKind = 'desktop'; S.vPreset = 'full';
+  // Phone mockups only (tablets and desktop keep a plain frame), drawn here (not images): screen size in CSS px, screen corner radius, bezel, the cut-out, side
+  // buttons (top and length along the body, in px) and each device's real finishes. bt/bb: thicker top and bottom
+  // bezels (iPhone SE). front: the glass around the screen when it isn't black.
+  const IP_L = [[150, 30], [205, 60], [280, 60]], IP_R = [[235, 96], [520, 62]];
+  const MOCKS = {
+    // Mobile
+    // A foldable's cover screen: wide like a small book, the hinge spine down the left (square corners there,
+    // round ones on the right), the camera in the screen's top-right corner, buttons on top and on the right.
+    ipduoC: { g: 'Mobile', kind: 'phone', name: 'iPhone Duo, Closed', w: 466, h: 678, bz: 13, bl: 27, rc: '6px 34px 34px 6px', Rc: '10px 50px 50px 10px', spine: true, cut: 'holeR', tp: [[250, 46], [312, 46]], rt: [[210, 86]], colors: [['Night Sky', '#1F2433'], ['Star White', '#ECE9E2']] },
+    // Unfolded: a wide screen with an even border and the hinge marked at the top and bottom edges.
+    ipduoO: { g: 'Mobile', kind: 'phone', name: 'iPhone Duo, Open', w: 951, h: 669, r: 30, bz: 16, hinge: true, tp: [[640, 50], [700, 50]], colors: [['Night Sky', '#1F2433'], ['Star White', '#ECE9E2']] },
+    ip18pro: { g: 'Mobile', kind: 'phone', name: 'iPhone 18 Pro', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: IP_L, rt: IP_R, colors: [['Black', '#2A2A2C'], ['Burgundy', '#5E2430'], ['Glacier', '#C9D6DE'], ['Silver', '#E2E3E4']] },
+    ip18promax: { g: 'Mobile', kind: 'phone', name: 'iPhone 18 Pro Max', w: 440, h: 956, r: 60, bz: 11, cut: 'island', l: [[160, 32], [220, 64], [300, 64]], rt: [[250, 104], [565, 66]], colors: [['Black', '#2A2A2C'], ['Burgundy', '#5E2430'], ['Glacier', '#C9D6DE'], ['Silver', '#E2E3E4']] },
+    ip17: { g: 'Mobile', kind: 'phone', name: 'iPhone 17', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: IP_L, rt: IP_R, colors: [['Black', '#2B2B2D'], ['White', '#F1F0EC'], ['Lavender', '#D6CCEA'], ['Sage', '#B7C3AD'], ['Mist Blue', '#B5C7D9']] },
+    ip16pro: { g: 'Mobile', kind: 'phone', name: 'iPhone 16 Pro', w: 402, h: 874, r: 55, bz: 11, cut: 'island', l: IP_L, rt: IP_R, colors: [['Black Titanium', '#3B3B3D'], ['White Titanium', '#E9E7E1'], ['Natural Titanium', '#BDB5A8'], ['Desert Titanium', '#BFA38C']] },
+    ip16: { g: 'Mobile', kind: 'phone', name: 'iPhone 16', w: 393, h: 852, r: 53, bz: 12, cut: 'island', l: IP_L, rt: [[235, 96], [515, 60]], colors: [['Black', '#2E2E30'], ['White', '#F1F1EC'], ['Pink', '#F3C3DA'], ['Teal', '#A6D1CC'], ['Ultramarine', '#8C9CEB']] },
+    ipse: { g: 'Mobile', kind: 'phone', name: 'iPhone SE', w: 375, h: 667, r: 0, bz: 16, bt: 96, bb: 96, R: 58, cut: 'se', l: [[120, 30], [190, 52], [255, 52]], rt: [[190, 70]], colors: [['Midnight', '#1E1F22', '#0B0B0C'], ['Starlight', '#EFEBE3', '#F6F4EF'], ['Red', '#B5182E', '#0B0B0C']] },
+    px9pro: { g: 'Mobile', kind: 'phone', name: 'Pixel 9 Pro', w: 410, h: 914, r: 46, bz: 10, cut: 'hole', rt: [[205, 58], [295, 112]], colors: [['Obsidian', '#232325'], ['Porcelain', '#E9E3D8'], ['Hazel', '#8D9487'], ['Rose Quartz', '#E7C7C1']] },
+    s24: { g: 'Mobile', kind: 'phone', name: 'Galaxy S24', w: 360, h: 780, r: 36, bz: 8, cut: 'hole', rt: [[180, 92], [300, 50]], colors: [['Onyx Black', '#29292B'], ['Marble Grey', '#CBCBC9'], ['Cobalt Violet', '#6E628F'], ['Amber Yellow', '#E7D5A3']] },
+    // Tablet
+    ipadmini: { g: 'Tablet', kind: 'tablet', name: 'iPad mini 8.3', w: 744, h: 1133, r: 24, bz: 54, cut: 'cam', tp: [[560, 56]], rt: [[110, 50], [170, 50]], colors: [['Space Grey', '#6B6B70'], ['Starlight', '#E3DED3'], ['Purple', '#C6B9DA'], ['Blue', '#A9B9CE']] },
+    surface8: { g: 'Tablet', kind: 'tablet', name: 'Surface Pro 8', w: 1440, h: 960, r: 6, bz: 31, bt: 60, bb: 60, R: 16, cut: 'cam', tp: [[220, 70]], colors: [['Platinum', '#C9C9C7'], ['Graphite', '#3D3D3F']] },
+    ipadpro11: { g: 'Tablet', kind: 'tablet', name: 'iPad Pro 11"', w: 834, h: 1194, r: 22, bz: 44, cut: 'cam', tp: [[640, 60]], rt: [[120, 56], [186, 56]], colors: [['Space Grey', '#5C5C60'], ['Silver', '#D9D9DB']] },
+    ipadpro129: { g: 'Tablet', kind: 'tablet', name: 'iPad Pro 12.9"', w: 1024, h: 1366, r: 22, bz: 45, cut: 'cam', tp: [[800, 64]], rt: [[130, 60], [200, 60]], colors: [['Space Grey', '#5C5C60'], ['Silver', '#D9D9DB']] },
+    androidx: { g: 'Tablet', kind: 'tablet', name: 'Android Expanded', w: 1280, h: 800, r: 22, bz: 41, cut: 'cam', tp: [[1000, 60]], colors: [['Graphite', '#3A3A3C'], ['Silver', '#D4D4D6']] },
+    // Desktop
+    mbair: { g: 'Desktop', kind: 'laptop', name: 'MacBook Air', w: 1280, h: 832, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Midnight', '#2E3441'], ['Starlight', '#E2D9CC'], ['Space Grey', '#7D7E82'], ['Silver', '#D6D7D9']] },
+    mbp14: { g: 'Desktop', kind: 'laptop', name: 'MacBook Pro 14"', w: 1512, h: 982, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Silver', '#D6D7D9'], ['Space Gray', '#6E6F73']] },
+    mbp16: { g: 'Desktop', kind: 'laptop', name: 'MacBook Pro 16"', w: 1728, h: 1117, r: 10, bz: 12, R: 20, cut: 'notch', colors: [['Silver', '#D6D7D9'], ['Space Gray', '#6E6F73']] },
+    tv: { g: 'Desktop', kind: 'tv', name: 'TV', w: 1280, h: 720, r: 0, bz: 10, R: 6, colors: [['Black', '#1A1A1B'], ['Silver', '#BFBFC1']] },
+  };
+  S.vDev = null; S.vLand = false;
+  S.vColors = (() => { try { return JSON.parse(localStorage.getItem('kerf.vpColors') || '{}'); } catch { return {}; } })();
+  const mockOn = () => S.vKind === 'mobile' && S.vDev && MOCKS[S.vDev];
+  const turns = (d) => d && (d.kind === 'phone' || d.kind === 'tablet');
+  const mockColor = (k) => { const d = MOCKS[k]; return d.colors.find(([n]) => n === S.vColors[k]) || d.colors[0]; };
+  // Body size around the screen, portrait.
+  const mockBox = (d) => {
+    const rim = d.kind === 'laptop' ? 3 : d.kind === 'tv' ? 2 : 4, bt = d.bt ?? d.bz, bb = d.bb ?? (d.kind === 'laptop' ? Math.round(d.w * 0.022) : d.bz);
+    const bl = d.bl ?? d.bz, br = d.br ?? d.bz;
+    const W = d.w + bl + br + 2 * rim, H = d.h + bt + bb + 2 * rim;
+    // Below the screen: a laptop's keyboard base (wider than the lid), a TV's stand.
+    const eb = d.kind === 'laptop' ? Math.round(W * 0.032) : d.kind === 'tv' ? Math.round(H * 0.09) : 0, baseW = d.kind === 'laptop' ? Math.round(W * 1.11) : W;
+    return { rim, bt, bb, bl, br, W, H, eb, baseW, R: d.R ?? (d.r || 0) + d.bz + rim };
+  };
+  function renderMock(rect) {
+    const c = $('canvas');
+    let back = $('devMock'), front = $('devTop');
+    if (!back) { back = document.createElement('div'); back.id = 'devMock'; back.setAttribute('aria-hidden', 'true'); c.appendChild(back); front = document.createElement('div'); front.id = 'devTop'; front.setAttribute('aria-hidden', 'true'); c.appendChild(front); }
+    const d = rect && mockOn();
+    back.hidden = front.hidden = !d;
+    $('frameBox').classList.toggle('mock', !!d);
+    if (!d) { $('frameBox').style.borderRadius = ''; return; }
+    const b = mockBox(d), [name, col, face] = mockColor(S.vDev), z = rect.z;
+    const cx = rect.left + (rect.w * z) / 2 + ((b.br - b.bl) / 2) * z, cy = rect.top + (rect.h * z) / 2 + ((b.bb - b.bt) / 2) * z;
+    const place = (el) => {
+      Object.assign(el.style, { width: b.W + 'px', height: b.H + 'px', left: cx - b.W / 2 + 'px', top: cy - b.H / 2 + 'px', transform: `scale(${z})${S.vLand && turns(d) ? ' rotate(-90deg)' : ''}` });
+      for (const [k, v] of [['--mc', col], ['--mf', face || '#050505'], ['--mR', b.R + 'px'], ['--rim', b.rim + 'px']]) el.style.setProperty(k, v);
+    };
+    place(back); place(front);
+    const btn = (side, [at, len]) => side === 't' ? `<i class="mBtn t" style="left:${at}px;width:${len}px"></i>` : `<i class="mBtn ${side}" style="top:${at}px;height:${len}px"></i>`;
+    // Antenna bands: the small breaks in a metal frame, near each corner (iPhones and Pixels).
+    const ant = d.cut === 'island' || d.cut === 'hole' ? [[d.bz + 70, 'l'], [d.bz + 70, 'r'], [b.H - d.bz - 74, 'l'], [b.H - d.bz - 74, 'r']].map(([y, side]) => `<i class="mAnt ${side}" style="top:${y}px"></i>`).join('') + `<i class="mAnt t" style="left:${b.W * 0.24}px"></i><i class="mAnt b" style="left:${b.W * 0.7}px"></i>` : '';
+    back.innerHTML = `${(d.l || []).map((x) => btn('l', x)).join('')}${(d.rt || []).map((x) => btn('r', x)).join('')}${(d.tp || []).map((x) => btn('t', x)).join('')}<div class="mRim"${d.Rc ? ` style="border-radius:${d.Rc}"` : ''}></div>${ant}<div class="mFace" style="inset:${b.rim}px;border-radius:${d.Rc ? d.Rc.replace(/(\d+)px/g, (m, n) => Math.max(0, n - b.rim) + 'px') : b.R - b.rim + 'px'}"></div>${d.spine ? `<i class="mSpine" style="top:${b.rim + 2}px;bottom:${b.rim + 2}px;left:${b.rim + 4}px;width:${b.bl - 8}px"></i>` : ''}${d.hinge ? `<i class="mHingeT" style="left:${b.W / 2 - 10}px"></i><i class="mHingeB" style="left:${b.W / 2 - 10}px"></i>` : ''}${d.kind === 'laptop' ? `<div class="mChin" style="left:${b.rim}px;right:${b.rim}px;bottom:${b.rim}px;height:${b.bb}px;border-radius:0 0 ${b.R - b.rim}px ${b.R - b.rim}px"></div><div class="mBase" style="top:${b.H - 2}px;left:${(b.W - b.baseW) / 2}px;width:${b.baseW}px;height:${b.eb}px"><i class="mLip"></i><i class="mFoot l"></i><i class="mFoot r"></i></div>` : d.kind === 'tv' ? `<i class="mLeg l" style="top:${b.H - 4}px;left:${b.W * 0.1}px;height:${b.eb + 4}px"></i><i class="mLeg r" style="top:${b.H - 4}px;right:${b.W * 0.1}px;height:${b.eb + 4}px"></i>` : ''}`;
+    const sTop = b.rim + b.bt;
+    front.innerHTML = d.cut === 'island' ? `<i class="mIsland" style="top:${sTop + 11}px"><b class="mLens"></b></i>`
+      : d.cut === 'hole' ? `<i class="mHole" style="top:${sTop + 12}px"><b class="mLens"></b></i>`
+      : d.cut === 'holeR' ? `<i class="mHole big" style="top:${sTop + 14}px;left:auto;right:${b.rim + b.br + 14}px"><b class="mLens"></b></i>`
+      : d.cut === 'notch' ? `<i class="mNotch" style="top:${sTop - 2}px;width:${Math.round(d.w * 0.15)}px;height:${Math.round(d.h * 0.04)}px;margin-left:${-Math.round(d.w * 0.075)}px"><b class="mCamDot"></b></i>`
+      : d.cut === 'cam' ? `<i class="mCam" style="top:${b.rim + d.bz / 2 - 3}px"></i>`
+      : d.cut === 'se' ? `<i class="mSpeaker" style="top:${b.rim + 44}px"></i><i class="mCam" style="top:${b.rim + 42}px;margin-left:-44px"></i><i class="mHome" style="top:${b.H - b.rim - b.bb / 2 - 28}px"></i>` : '';
+    $('frameBox').style.borderRadius = d.rc || (d.kind === 'laptop' ? `${d.r}px ${d.r}px 2px 2px` : (d.r || 0) + 'px');
+  }
+  S.vResize = (() => { try { return localStorage.getItem('kerf.vpResize') !== 'off'; } catch { return true; } })();
+  S.vBg = (() => { try { return localStorage.getItem('kerf.vpBg') || null; } catch { return null; } })();
+  // Drag handles on the frame (left and right change the width from the centre, the bottom one the height),
+  // like Figma's resizable preview. Only for a sized viewport; Fullscreen fills the canvas.
+  function placeVpHandles(r) {
+    const c = $('canvas');
+    let hs = c.querySelectorAll('.vpH');
+    if (!hs.length) {
+      for (const k of ['l', 'r', 'b']) { const h = document.createElement('div'); h.className = `vpH ${k}`; h.dataset.vph = k; h.title = k === 'b' ? 'Drag to change the height' : 'Drag to change the width'; c.appendChild(h); }
+      hs = c.querySelectorAll('.vpH');
+    }
+    const on = !!r && S.vResize && S.mode === 'edit';
+    hs.forEach((h) => {
+      h.hidden = !on;
+      if (!on) return;
+      const W2 = r.w * r.z, H2 = r.h * r.z;
+      if (h.dataset.vph === 'l') Object.assign(h.style, { left: r.left - 14 + 'px', top: r.top + H2 / 2 - 20 + 'px' });
+      if (h.dataset.vph === 'r') Object.assign(h.style, { left: r.left + W2 + 8 + 'px', top: r.top + H2 / 2 - 20 + 'px' });
+      if (h.dataset.vph === 'b') Object.assign(h.style, { left: r.left + W2 / 2 - 24 + 'px', top: r.top + H2 + 8 + 'px' });
+    });
+  }
+  let vpDrag = null;
+  document.addEventListener('pointerdown', (e) => {
+    const h = e.target.closest?.('.vpH');
+    if (!h) return;
+    e.preventDefault();
+    const fb = $('frameBox');
+    // Zoom stays put while dragging, so the frame grows under the pointer instead of the canvas rescaling.
+    S.zoom = S.z;
+    vpDrag = { k: h.dataset.vph, x: e.clientX, y: e.clientY, w: S.vw || Math.round(fb.offsetWidth), h: S.vh || Math.round(fb.offsetHeight) };
+    try { h.setPointerCapture(e.pointerId); } catch {}
+    document.body.classList.add('resizing');
+  });
+  document.addEventListener('pointermove', (e) => {
+    if (!vpDrag) return;
+    const z = S.z || 1, dx = (e.clientX - vpDrag.x) / z, dy = (e.clientY - vpDrag.y) / z;
+    const w = vpDrag.k === 'r' ? vpDrag.w + dx * 2 : vpDrag.k === 'l' ? vpDrag.w - dx * 2 : vpDrag.w;
+    const h = vpDrag.k === 'b' ? vpDrag.h + dy : vpDrag.h;
+    S.vPreset = 'custom';
+    S.vw = Math.max(240, Math.min(3840, Math.round(w)));
+    S.vh = Math.max(240, Math.min(4000, Math.round(h)));
+    S.device = deviceFor(S.vw);
+    applyDevice(); renderVpPop();
+  });
+  document.addEventListener('pointerup', () => { if (!vpDrag) return; vpDrag = null; document.body.classList.remove('resizing'); renderTop(); renderPanel(); });
+  const deviceFor = (w) => { const sc = S.theme?.screens || [], tab = sc.find((x) => x.name === 'md')?.min || 768, desk = sc.find((x) => x.name === 'lg')?.min || 1024; return !w || w >= desk ? 'desktop' : w >= tab ? 'tablet' : 'mobile'; };
+  // A device mockup: its screen size (swapped in landscape), its finish, no resize handles.
+  function setDevice(key) {
+    const d = MOCKS[key];
+    if (!d) { S.vDev = null; setViewport('mobile', 'custom', S.vw || 402, S.vh || 874); return; }
+    S.vDev = key;
+    if (!turns(d)) S.vLand = false;
+    setViewport('mobile', key, S.vLand ? d.h : d.w, S.vLand ? d.w : d.h);
+  }
+  function setViewport(kind, preset, w, h) {
+    if (kind !== 'mobile' || !MOCKS[preset]) S.vDev = kind === 'mobile' && MOCKS[preset] ? preset : null;
+    S.vKind = kind; S.vPreset = preset;
+    S.vw = w ? Math.max(240, Math.min(3840, Math.round(w))) : null;
+    S.vh = h ? Math.max(240, Math.min(4000, Math.round(h))) : null;
+    S.device = deviceFor(S.vw);
+    S.zoom = 'fit';
+    applyDevice(); renderTop(); renderPanel(); renderVpPop();
+  }
   const ZOOMS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2];
   S.zoom = 'fit';
   S.z = 1;
@@ -828,6 +1031,60 @@
     const tab = find('md', 700)?.min || 768, desk = find('lg', 1000)?.min || 1024;
     return { desktop: `${desk}px and up`, tablet: `${tab}–${desk - 1}px`, mobile: `under ${tab}px` }[d];
   }
+  // Preview settings popover (Figma's): Desktop / Mobile, Viewport, Width, Height.
+  function renderVpPop() {
+    const pop = $('vpPop');
+    if (!pop || pop.hidden) return;
+    const list = VIEWPORTS[S.vKind], cur = list.find(([k]) => k === S.vPreset);
+    const fb = $('frameBox'), z = S.z || 1;
+    const w = S.vw || Math.round((fb?.offsetWidth || 0)), h = S.vh || Math.round((fb?.offsetHeight || 0));
+    const f = document.activeElement?.dataset?.vp;
+    const mob = S.vKind === 'mobile', md = mob && S.vDev && MOCKS[S.vDev];
+    const row = (label, ctl) => `<div class="vpRow"><span>${label}</span>${ctl}</div>`;
+    const sel = (k, opts, curV, aria) => `<label class="inp"><select data-vp="${k}" aria-label="${aria}">${opts.map(([v, n]) => `<option value="${esc(v)}"${v === curV ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>${ico('chev', 12)}</label>`;
+    const bgV = S.vBg || getComputedStyle($('canvas')).backgroundColor;
+    pop.innerHTML = `<div class="fpH"><span class="fpT">Preview settings</span><button class="ib fpX" data-act="vpClose" aria-label="Close" title="Close · Esc">${ico('x')}</button></div>
+      <div class="vpBody">
+        <div class="seg vpSeg" role="group" aria-label="Preview or mockup">${[['desktop', 'appWin', 'Preview: the app at any size, no mockup'], ['mobile', 'mobile', 'Mockup: the app inside a device']].map(([k, i, n]) => `<button class="${S.vKind === k ? 'on' : ''}" data-act="vpKind" data-v="${k}" title="${n}" aria-label="${n}" aria-pressed="${S.vKind === k}">${ico(i, 16)}</button>`).join('')}</div>
+        ${mob ? row('Device', `<label class="inp"><select data-vp="dev" aria-label="Device">${['Mobile', 'Tablet', 'Desktop'].map((g) => `<optgroup label="${g}">${Object.entries(MOCKS).filter(([, d]) => d.g === g).map(([k, d]) => `<option value="${k}"${k === S.vDev ? ' selected' : ''}>${esc(d.name)}</option>`).join('')}</optgroup>`).join('')}<optgroup label="Other"><option value="custom"${S.vDev ? '' : ' selected'}>Custom size</option></optgroup></select>${ico('chev', 12)}</label>`)
+              : row('Viewport', sel('preset', [...list.map(([k, n]) => [k, n]), ...(cur ? [] : [['custom', 'Custom']])], cur ? S.vPreset : 'custom', 'Viewport'))}
+        ${md ? row('Color', sel('color', md.colors.map(([n]) => [n, n]), mockColor(S.vDev)[0], 'Color')) : ''}
+        ${md ? '' : row('Width', `<label class="inp"><b class="tg">W</b><input type="text" inputmode="numeric" data-vp="w" value="${w}" aria-label="Width"></label>`)}
+        ${md ? '' : row('Height', `<label class="inp"><b class="tg">H</b><input type="text" inputmode="numeric" data-vp="h" value="${h}" aria-label="Height"></label>`)}
+        ${S.vw && !md ? row('Resizable', `<span><button class="switch${S.vResize ? ' on' : ''}" data-act="vpResize" role="switch" aria-checked="${S.vResize}" aria-label="Resizable"><i></i></button></span>`) : ''}
+        ${mob && (!md || turns(md)) ? row('Orientation', `<div class="seg vpSeg">${[['portrait', 'mobile'], ['landscape', 'mobile']].map(([o, i]) => `<button class="${(o === 'landscape') === (md ? S.vLand : (S.vw || w) > (S.vh || h)) ? 'on' : ''}" data-act="vpOrient" data-v="${o}" title="${o[0].toUpperCase() + o.slice(1)}" aria-label="${o}">${o === 'landscape' ? `<span class="rot">${ico(i, 16)}</span>` : ico(i, 16)}</button>`).join('')}</div>`) : ''}
+        ${row('Background', `<label class="inp vpBg"><i class="sw" style="background:${esc(bgV)}"></i><input type="color" data-vp="bgPick" value="${esc(toHex6(bgV))}" aria-label="Pick background colour"><input type="text" data-vp="bg" value="${esc(toHex6(bgV).slice(1).toUpperCase())}" aria-label="Background colour" spellcheck="false"></label>`)}
+      </div>`;
+    if (f) pop.querySelector(`[data-vp="${f}"]`)?.focus();
+    const b = document.querySelector('[data-act="vpPop"]')?.getBoundingClientRect();
+    if (b) { pop.style.top = b.bottom + 8 + 'px'; pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, b.left + b.width / 2 - pop.offsetWidth / 2)) + 'px'; }
+  }
+  const toHex6 = (c) => { const m = String(c).match(/\d+(\.\d+)?/g); if (/^#[0-9a-f]{6}$/i.test(c)) return c; return m && m.length >= 3 ? '#' + m.slice(0, 3).map((x) => Math.round(+x).toString(16).padStart(2, '0')).join('') : '#1c1c1c'; };
+  function toggleVpPop(open) {
+    let pop = $('vpPop');
+    if (!pop) { pop = document.createElement('div'); pop.id = 'vpPop'; pop.className = 'fpop vpPop'; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Preview settings'); pop.hidden = true; document.body.appendChild(pop); }
+    pop.hidden = open == null ? !pop.hidden : !open;
+    renderTop(); renderVpPop();
+  }
+  document.addEventListener('change', (e) => {
+    const k = e.target.dataset?.vp;
+    if (!k) return;
+    if (k === 'bg' || k === 'bgPick') {
+      const v = String(e.target.value).trim().replace(/^#?/, '#');
+      if (/^#[0-9a-f]{6}$/i.test(v)) { S.vBg = v; try { localStorage.setItem('kerf.vpBg', v); } catch {} applyDevice(); }
+      renderVpPop(); return;
+    }
+    if (k === 'dev') { setDevice(e.target.value); return; }
+    if (k === 'color') { S.vColors[S.vDev] = e.target.value; try { localStorage.setItem('kerf.vpColors', JSON.stringify(S.vColors)); } catch {} applyDevice(); renderVpPop(); return; }
+    if (k === 'preset') { const p = VIEWPORTS[S.vKind].find(([x]) => x === e.target.value); if (p) setViewport(S.vKind, p[0], p[2], p[3]); return; }
+    const n = parseInt(e.target.value, 10);
+    if (!Number.isFinite(n)) { renderVpPop(); return; }
+    const fb = $('frameBox');
+    const w = k === 'w' ? n : S.vw || fb.offsetWidth, h = k === 'h' ? n : S.vh || fb.offsetHeight;
+    setViewport(S.vKind, 'custom', w, h);
+  });
+  document.addEventListener('keydown', (e) => { if (e.target.dataset?.vp && e.target.tagName === 'INPUT' && e.key === 'Enter') e.target.blur(); if (e.key === 'Escape' && $('vpPop') && !$('vpPop').hidden) { e.stopPropagation(); toggleVpPop(false); } }, true);
+  document.addEventListener('pointerdown', (e) => { const pop = $('vpPop'); if (pop && !pop.hidden && !e.target.closest('#vpPop,[data-act="vpPop"],#menu,.vpH')) toggleVpPop(false); }, true);
   function renderTop() {
     const p = S.project || {};
     // Changes not yet handed off. The button stays usable after a hand off so a failed push can be sent again.
@@ -837,7 +1094,14 @@
     $('top').innerHTML = `<button class="logoBtn" data-act="kerfMenu" title="Tovi menu" aria-label="Tovi menu" aria-haspopup="menu">${ico('kerf', 16)}${ico('chev', 10)}</button>
         <span class="crumbs"><span class="proj" title="${esc(p.repo || p.name || '')}">${esc(String(p.name || 'Tovi').split('/').pop())}</span><span class="sep">/</span><button class="pageBtn" data-act="pagesMenu" title="Pages" aria-haspopup="menu">${esc(pageName(S.path))}${ico('chev', 10)}</button></span>
         <button class="icon${S.layersOpen && S.mode === 'edit' ? ' on' : ''}" data-act="layersToggle" title="Side panel: Chat and Layers (⇧\\)" aria-label="Show or hide the side panel" ${S.mode === 'edit' ? '' : 'disabled'}>${ico('sidebar', 16)}</button>`;
-    $('topC').innerHTML = '';
+    // The top bar's centre: screen size (Desktop / Tablet / Phone) and Present, always in reach.
+    // Top bar centre: what you're previewing (named, so it's clear at a glance) and comments, then Present apart.
+    const vpName = mockOn() ? MOCKS[S.vDev].name : S.vw ? `${S.vw} × ${S.vh || Math.round($('frameBox')?.offsetHeight || 0)}` : DEV_LABEL[S.device];
+    const openCmts = (S.comments || []).filter((c) => !c.resolved && c.page === (S.path || '/')).length;
+    $('topC').innerHTML = `<button class="tcBtn${$('vpPop') && !$('vpPop').hidden ? ' on' : ''}" data-act="vpPop" title="Screen size and device · Preview settings" aria-label="Preview settings: ${esc(vpName)}" aria-haspopup="dialog">${ico(mockOn() && MOCKS[S.vDev].kind === 'phone' ? 'mobile' : S.device === 'desktop' ? 'desktop' : S.device, 14)}<span>${esc(vpName)}</span>${ico('chev', 10)}</button>
+      <button class="tcBtn${S.tool === 'comment' ? ' on' : ''}" data-act="tool" data-v="comment" title="Comments · C" aria-label="Comments${openCmts ? `, ${openCmts} open` : ''}" aria-pressed="${S.tool === 'comment'}"><span class="tcIc">${ico('comment', 16)}${openCmts ? `<span class="tcN">${openCmts > 9 ? '9+' : openCmts}</span>` : ''}</span></button>
+      <span class="tcDiv" aria-hidden="true"></span>
+      <button class="tcBtn" data-act="present" title="Present the app" aria-label="Present">${ico('play', 13)}<span>Present</span></button>`;
     $('topR').innerHTML = `<button class="meAv" data-act="meMenu" title="${esc(S.me?.name || 'You')}" aria-label="You: ${esc(S.me?.name || 'You')}" aria-haspopup="menu"><span class="meImg">${meAvatar()}</span>${ico('chev', 10)}</button>
         <span class="sp"></span>
         <button class="icon${S.side === 'history' ? ' on' : ''}" data-act="history" title="Version history" aria-label="Version history">${ico('history', 16)}${S.versions.versions.length ? '<i class="badgeDot"></i>' : ''}</button>
@@ -860,15 +1124,52 @@
   /* menus: one popover for the Tovi menu, pages, zoom and right-click */
   function openMenu(items, at) {
     const m = $('menu');
-    m.innerHTML = items.map((it, i) => it === '-' ? '<div class="msep"></div>' : it.input ? `<form class="minput" data-mi="${i}"><input placeholder="${esc(it.placeholder || '')}" value="${esc(it.value || '')}" spellcheck="false" aria-label="${esc(it.placeholder || '')}"></form>` : it.head ? `<div class="mhead">${esc(it.head)}</div>` : `<button class="mi${it.on ? ' on' : ''}${it.danger ? ' danger' : ''}" data-mi="${i}" ${it.disabled ? 'disabled' : ''} role="menuitem"><span class="mchk${it.icon ? ' mic' : ''}">${it.on ? ico('check', 12) : it.icon ? ico(it.icon, 14) : ''}</span><span class="ml">${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.kbd ? `<span class="mk">${esc(it.kbd)}</span>` : ''}</button>`).join('');
+    m.innerHTML = items.map((it, i) => it === '-' ? '<div class="msep"></div>' : it.input ? `<form class="minput" data-mi="${i}"><input placeholder="${esc(it.placeholder || '')}" value="${esc(it.value || '')}" spellcheck="false" aria-label="${esc(it.placeholder || '')}"></form>` : it.head ? `<div class="mhead">${esc(it.head)}</div>` : `<button class="mi${it.on ? ' on' : ''}${it.danger ? ' danger' : ''}" data-mi="${i}" ${it.disabled ? 'disabled' : ''} role="menuitem"><span class="mchk${it.icon ? ' mic' : ''}">${it.on ? ico('check', 12) : it.icon ? ico(it.icon, 14) : ''}</span><span class="ml">${it.num != null ? `<b class="miN">${esc(String(it.num))}</b>` : ''}${esc(it.label)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.kbd ? `<span class="mk">${esc(it.kbd)}</span>` : ''}</button>`).join('');
     m.hidden = false;
     const w = m.offsetWidth, h = m.offsetHeight;
     m.style.left = Math.max(8, Math.min(innerWidth - w - 8, at.x)) + 'px';
     m.style.top = Math.max(8, Math.min(innerHeight - h - 8, at.y)) + 'px';
     m._items = items;
+    m._opener = document.activeElement;
     const inp = m.querySelector('input');
-    if (inp) setTimeout(() => inp.focus(), 0);
+    // Keyboard: focus goes into the menu (its field, or the first item); arrows move, Esc returns to the button.
+    setTimeout(() => (inp || m.querySelector('[role=menuitem]:not([disabled])'))?.focus({ preventScroll: true }), 0);
   }
+  // Dialogs: focus moves in when one opens (its first field, else its first button), Tab stays inside, and
+  // focus returns to whatever opened it when it closes.
+  (() => {
+    const md = $('modal');
+    if (!md) return;
+    let opener = null, wasOpen = false;
+    const focusables = () => [...md.querySelectorAll('input:not([disabled]):not([type=hidden]), textarea:not([disabled]), select:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])')].filter((x) => x.offsetParent !== null);
+    new MutationObserver(() => {
+      const open = !md.hidden && !!md.firstElementChild;
+      if (open && !wasOpen) {
+        opener = md.contains(document.activeElement) ? opener : document.activeElement;
+        setTimeout(() => { if (md.contains(document.activeElement)) return; const f = focusables(); (f.find((x) => /^(INPUT|TEXTAREA)$/.test(x.tagName) && !x.disabled) || f.find((x) => !x.matches('[data-act="closeModal"]')) || f[0])?.focus({ preventScroll: true }); }, 30);
+      } else if (!open && wasOpen) { if (opener?.isConnected) opener.focus({ preventScroll: true }); opener = null; }
+      wasOpen = open;
+    }).observe(md, { attributes: true, attributeFilter: ['hidden'], childList: true });
+    md.addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      const f = focusables();
+      if (!f.length) return;
+      const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && i <= 0) { e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && i === f.length - 1) { e.preventDefault(); f[0].focus(); }
+    });
+  })();
+  $('menu').addEventListener('keydown', (e) => {
+    const m = $('menu'), list = [...m.querySelectorAll('[role=menuitem]:not([disabled])')];
+    const i = list.indexOf(document.activeElement);
+    const go = (n) => { e.preventDefault(); list[(n + list.length) % list.length]?.focus(); };
+    if (e.key === 'ArrowDown') go(i + 1);
+    else if (e.key === 'ArrowUp') go(i < 0 ? list.length - 1 : i - 1);
+    else if (e.key === 'Home') go(0);
+    else if (e.key === 'End') go(list.length - 1);
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(); m._opener?.focus?.(); }
+    else if (e.key === 'Tab') closeMenu();
+  });
   const closeMenu = () => { $('menu').hidden = true; };
   const below = (el) => { const r = el.getBoundingClientRect(); return { x: r.left, y: r.bottom + 6 }; };
   $('menu').addEventListener('click', (e) => {
@@ -896,6 +1197,7 @@
       ...(p.branch ? [{ label: `Branch: ${p.branch}`, disabled: true }] : []),
       { label: 'All projects', run: () => window.open('http://localhost:4100/#projects', '_blank') },
       { label: 'Help', run: () => window.open('http://localhost:4100/#help', '_blank') },
+      { label: 'Report a problem', run: () => window.open('http://localhost:4100/#report', '_blank') },
       '-',
       { label: S.direction ? `Design direction: ${dirName()}` : 'Set a design direction…', run: () => openDirection() },
       { label: S.minUI ? 'Show panels' : 'Hide panels', kbd: '⇧\\', run: () => toggleMinUI() },
@@ -937,7 +1239,7 @@
           ${row('Panels', 'Put the side panels back to their usual widths.', '<button class="outline sm" data-act="setPanels">Reset</button>')}
         </div>
         <div class="setSec"><h3>AI</h3>
-          <div class="setRow"><span class="setTx"><b>Provider</b><span class="note">In use: ${esc(aiCfg.defaults?.[aiCfg.provider]?.label || '')} · ${esc(aiCfg.model || '')}</span></span><select id="setProvSel" class="setSel" aria-label="Provider">${Object.keys(aiCfg.defaults || {}).map((k) => `<option value="${k}"${k === pv ? ' selected' : ''}>${esc(aiCfg.defaults[k].label)}</option>`).join('')}</select></div>
+          <div class="setRow"><span class="setTx"><b>Provider</b><span class="note">In use: ${esc(aiCfg.defaults?.[aiCfg.provider]?.label || '')} · ${esc(aiCfg.model || '')}</span></span><select id="setProvSel" class="setSel" aria-label="Provider">${Object.keys(aiCfg.defaults || {}).map((k) => `<option value="${k}"${k === pv ? ' selected' : ''}>${esc(aiCfg.defaults[k].label)}${k === 'anthropic' ? '' : ' (not tested yet)'}</option>`).join('')}</select></div>
           ${[pv].map((k) => `<form class="setRow" data-form="aikey" data-p="${k}" autocomplete="off"><span class="setTx"><b>${aiCfg.defaults?.[k]?.label || k} key</b><span class="note">${aiCfg[k] ? 'Saved. Paste a new one to replace it.' : 'Not set yet.'}</span></span><span class="setName"><input type="password" placeholder="Paste key" aria-label="${k} key" autocomplete="new-password" spellcheck="false"><button class="outline sm">Save</button></span></form>`).join('')}
           <div class="setRow"><span class="setTx"><b>Model</b><span class="note" id="setModelNote">Loading models…</span></span><select id="setModelSel" class="setSel" aria-label="Model" disabled></select></div>
           <form class="setRow" data-form="aimodel" id="setModelForm" autocomplete="off" hidden><span class="setTx"><b>Model name</b><span class="note">Copy it from your provider’s docs.</span></span><span class="setName"><input id="setModel" maxlength="80" spellcheck="false" aria-label="Model name"><button class="outline sm">Use</button></span></form>
@@ -1036,12 +1338,14 @@
     if (!c) return;
     // Room for the frame's name above it and a margin below, like an artboard.
     // With the left panel hidden its header floats over the canvas's top-left, so the frame starts lower.
-    const floatL = $('layers').hidden || document.body.classList.contains('minUI'), top0 = floatL ? 84 : 44;
+    // A hidden panel's header now sits in a bar above the canvas, so the frame never needs extra room for it.
+    const top0 = 28;
     const aw = Math.max(80, c.clientWidth - 48), ah = Math.max(80, c.clientHeight - 20 - top0);
     let zFit, w, z, h, left, top = top0;
     $('devLabel').style.top = top0 - 24 + 'px';
-    if (S.mode === 'preview' && S.device === 'desktop' && S.zoom === 'fit') {
-      // Preview on desktop: full screen, edge to edge, like presenting the real product.
+    if (S.device === 'desktop' && S.zoom === 'fit' && !S.vw) {
+      // Desktop at Fit, in Edit and Preview: the app fills the space between the panels, edge to edge, like Figma's
+      // site view. No artboard frame or name; Tablet and Phone keep a frame because their edges matter.
       zFit = Math.max(0.5, Math.min(1, c.clientWidth / 1024));
       z = zFit;
       w = Math.round(c.clientWidth / z);
@@ -1052,24 +1356,35 @@
       $('sizer').style.height = '1px';
     } else {
       // Desktop keeps a desktop width (1024+) by zooming out, but Fit never goes below 50%, so text stays readable.
-      zFit = S.device === 'desktop' ? Math.max(0.5, Math.min(1, aw / 1024)) : Math.min(1, aw / DEVICES[S.device]);
-      w = S.device === 'desktop' ? Math.round(aw / zFit) : DEVICES[S.device];
+      // A chosen viewport (Preview settings) has its own width, and a height when one is set: Fit shows all of it.
+      // A device mockup fits its whole body, not just the screen.
+      const md = mockOn(), mb = md && mockBox(md), land = md && S.vLand && turns(md), bw = md ? (land ? mb.H : Math.max(mb.W, mb.baseW)) : 0, bh = md ? (land ? mb.W : mb.H + mb.eb) : 0;
+      // Like Figma: the device fills the canvas with even margins (and room for the bottom toolbar), up to 100%.
+      if (md) zFit = Math.min(1, (c.clientWidth - 96) / bw, (c.clientHeight - 140) / bh);
+      else if (S.vw) zFit = Math.min(1, aw / S.vw, S.vh ? ah / S.vh : 1);
+      else zFit = S.device === 'desktop' ? Math.max(0.5, Math.min(1, aw / 1024)) : Math.min(1, aw / DEVICES[S.device]);
+      w = S.vw || (S.device === 'desktop' ? Math.round(aw / zFit) : DEVICES[S.device]);
       z = S.zoom === 'fit' ? zFit : S.zoom;
-      h = ah / z;
+      h = S.vh || ah / z;
       left = Math.max(16, (c.clientWidth - w * z) / 2);
+      if (md) { left = Math.max(16 + ((bw - w) / 2) * z, (c.clientWidth - w * z) / 2); const bodyTop = Math.max(16, (c.clientHeight - 72 - bh * z) / 2); top = bodyTop + (land ? (bh - h) / 2 : mb.rim + mb.bt) * z; }
       // +2 for the frame's border, so the app inside is exactly w wide (1024 must count as desktop).
-      Object.assign(fb.style, { width: w + 2 + 'px', height: h + 'px', left: left + 'px', top: top + 'px', transform: `scale(${z})` });
+      Object.assign(fb.style, { width: (md ? w : w + 2) + 'px', height: h + 'px', left: left + 'px', top: top + 'px', transform: `scale(${z})` });
       $('sizer').style.width = (left + w * z + 16) + 'px';
       $('sizer').style.height = '1px';
       $('devLabel').style.left = left + 'px';
     }
     fb.style.setProperty('--iz', 1 / z);
     fb.classList.toggle('dev', S.device !== 'desktop');
-    const full = S.mode === 'preview' && S.device === 'desktop' && S.zoom === 'fit';
+    const full = S.device === 'desktop' && S.zoom === 'fit' && !S.vw;
     fb.classList.toggle('full', full);
     // Preview is a presentation: no artboard name, no dotted grid.
     c.classList.toggle('present', S.mode === 'preview');
-    $('devLabel').hidden = S.mode === 'preview';
+    c.classList.toggle('bleed', full);
+    $('devLabel').hidden = true; // Preview settings (top bar) replaced the frame's label
+    placeVpHandles(full || mockOn() ? null : { left, top, w, h, z });
+    renderMock(full ? null : { left, top, w, h, z });
+    $('canvas').style.backgroundColor = S.vBg || '';
     $('devLabel').innerHTML = `<button class="devBtn" data-act="deviceMenu" title="Screen size" aria-haspopup="menu">${ico(S.device, 12)}<b>${DEV_LABEL[S.device]}</b>${ico('chev', 10)}</button><span>${w}</span>`;
     const changed = S.z !== z;
     S.z = z;
@@ -1145,9 +1460,7 @@
       <button class="tb${S.tool === 'annotate' ? ' on' : ''}" data-act="tool" data-v="annotate" aria-label="Mark for Tovi">${ico('markAI', 24)}${tip('Mark for Tovi', 'A')}</button>
       <button class="tb${S.diagnosing ? ' busy' : ''}" data-act="diagnose" aria-label="Diagnose">${ico('diag', 24)}${S.notes.some((x) => x.by === 'tovi') ? '<i class="badgeDot tovi" style="box-shadow:0 0 0 2px var(--raised)"></i>' : ''}${tip(S.diagnosing ? 'Tovi is reviewing…' : 'Diagnose: find what to fix')}</button>
       <span class="div"></span>
-      <button class="tb" data-act="undo" ${S.count ? '' : 'disabled'} aria-label="Undo">${ico('undo', 24)}${tip('Undo', '⌘Z')}</button>
-      <span class="div"></span>
-      <button class="tb" data-act="present" aria-label="Present">${ico('play', 24)}${tip('Present the app')}</button>`;
+      <button class="tb" data-act="undo" ${S.count ? '' : 'disabled'} aria-label="Undo">${ico('undo', 24)}${tip('Undo', '⌘Z')}</button>`;
     const h = $('hint');
     h.hidden = true;
     if (!h.hidden) h.innerHTML = `Click anything to select it. Press <span class="kbd">P</span> to use your app, hold <span class="kbd">⌘</span> to click through, or <span class="kbd">⌘K</span> to ask Tovi.`;
@@ -1210,18 +1523,25 @@
       }
     };
     layerEls = [];
-    add(layerTree(), 0);
+    // Filter (learned from Figma Make): a flat list of the elements whose name, text or tag matches.
+    const lq = (S.layQ || '').toLowerCase();
+    if (lq) tagged().filter((el) => `${kindOf(el)} ${el.tagName} ${(el.childElementCount ? '' : el.textContent || '').slice(0, 60)}`.toLowerCase().includes(lq)).slice(0, 200).forEach((el) => add([{ el, kids: [] }], 0));
+    else add(layerTree(), 0);
     const tree = box.querySelector('.tree');
     const st = tree ? tree.scrollTop : 0;
     const changes = S.versions.draft;
+    const qFocus = document.activeElement?.id === 'layQ';
     box.innerHTML = `<div class="lhead"><span>Page</span><button class="lpage" data-act="pagesMenu" title="Pages">${esc(pageName(S.path))}${ico('chev', 10)}</button></div>
+      <label class="inp layQ">${ico('search', 12)}<input id="layQ" type="search" placeholder="Find a layer" aria-label="Find a layer" spellcheck="false" value="${esc(S.layQ || '')}"></label>
       <div class="tree">${rows.join('') || '<div class="empty">This page has no elements Tovi can edit yet.</div>'}</div>
       ${changes.length ? `<button class="lchanges" data-act="history" title="Open version history"><span class="dot"></span><span>${changes.length} unsaved change${changes.length === 1 ? '' : 's'}</span>${ico('chevR', 10)}</button>` : ''}`;
     box.querySelector('.tree').scrollTop = st;
+    if (qFocus) { const i = $('layQ'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
     const onRow = box.querySelector('.layer.on');
     if (onRow && layersScrollToSel) { onRow.scrollIntoView({ block: 'nearest' }); layersScrollToSel = false; }
   }
   let layerEls = [], layersScrollToSel = false;
+  document.addEventListener('input', (e) => { if (e.target.id === 'layQ') { S.layQ = e.target.value.trim(); renderLayers(); } });
   let layerTimer = null;
   const layersSoon = () => { clearTimeout(layerTimer); layerTimer = setTimeout(renderLayers, 250); };
 
@@ -1255,7 +1575,7 @@
     const el = S.sel?.el;
     if (!el?.isConnected) return 100;
     const c = cs(el)[{ bg: 'backgroundColor', color: 'color', borderC: 'borderTopColor' }[p]] || '';
-    const m = c.match(/[\d.]+/g);
+    const m = c ? rgbaNums(c) : null;
     return m && m.length > 3 ? Math.round(+m[3] * 100) : 100;
   }
   document.addEventListener('change', (e) => {
@@ -1319,7 +1639,7 @@
     if (raw == null) return 'transparent';
     const css = raw === 'transparent' ? 'rgba(0,0,0,0)' : swatch(raw);
     if (!op) return css;
-    const m = String(toCssRgb(css)).match(/[\d.]+/g) || [0, 0, 0, 1];
+    const m = rgbaOf(toCssRgb(css));
     const a = (m.length > 3 ? +m[3] : 1) * (parseFloat(op) / 100);
     return `rgba(${m[0]}, ${m[1]}, ${m[2]}, ${a})`;
   }
@@ -1553,6 +1873,7 @@
   // What a change will reach, as one sentence: "Changes apply to [all 3 cards ▾] on [every screen ▾]".
   // Each bold part opens a small menu. The canvas outlines the other elements it will reach (dashed).
   function scopeWho(s, name) {
+    if (S.clsScope) return { fixed: `all ${clsGroup(S.clsScope).length} with .${S.clsScope}` };
     const kind = kindOf(s.el).toLowerCase();
     const plural = (n) => `${n} ${/s$/.test(kind) ? kind : kind + 's'}`;
     const c = s.defInfo?.cva;
@@ -1608,16 +1929,20 @@
     return '';
   }
   const tabsHTML = () => '';
+  const PAGE_LOC = 'page:body';
   function renderPanel(focusChat) {
     const p = $('panel');
     // While interacting, the panel goes away and the app takes its space.
     const was = p.hidden;
     p.hidden = !(S.mode === 'edit' || S.side === 'history') || (S.tool === 'interact' && S.side !== 'history');
     if (p.hidden !== was) setTimeout(applyDevice, 0);
-    $('devLabel')?.classList.toggle('on', !!S.pageSel && !S.sel);
+    $('devLabel')?.classList.toggle('on', !!S.sel?.page || (!!S.pageSel && !S.sel));
     if (p.hidden) return;
     if (S.side === 'history') { p.innerHTML = historyHTML(); return; }
     const s = S.sel;
+    // Nothing selected in Edit: the page itself is selected (like a frame in Figma), and the panel shows its own
+    // type and colour with the same sections as any element.
+    if (!s && S.mode === 'edit' && S.tool !== 'interact' && D?.body) { select(D.body, { page: true }); return; }
     if (!s) {
       // Nothing selected: say how to start, then the app's design system. Page, screen size and shortcuts already
       // live in the left header, the canvas label and the ? button, so they aren't repeated here.
@@ -1637,19 +1962,26 @@
       ${S.multi.length ? `<span class="note">+${S.multi.length} more selected: changes apply to all ${S.multi.length + 1}.</span>` : ''}
       ${s.repeat > 1 && S.scope !== 'here' && !s.defInfo?.cva ? `<span class="note">Repeated ×${s.repeat} by the same code: edits apply to all of them.</span>` : ''}
 `;
-    let h = headIn.trim() ? `<div class="sec head">${headIn}</div>` : '';
+    const pg = !!s.page;
+    let h = '';
+    // Name row, like Figma: the element as it's called in the code, and which elements a change reaches.
+    if (!pg) {
+      const opts = clsOptions(el), many = !!S.clsScope || (S.simScope === 'all' && !!s.similar?.length && !S.multi.length);
+      h += `<div class="selRow"><b class="selName">${esc(labelOf(el))}</b>${opts.length || s.similar?.length ? `<button class="selScope${many ? ' on' : ''}" data-act="clsMenu" title="Which elements this changes" aria-haspopup="menu">${ico('dup', 14)}${ico('chev', 10)}</button>` : ''}</div>`;
+    }
+    h += pg ? `<div class="selRow"><b class="selName pgName">${ico('appWin', 14)}Page</b></div>` : headIn.trim() ? `<div class="sec head">${headIn}</div>` : '';
     if (!inf) h += `<div class="sec"><span class="note">Reading code…</span></div>`;
     else if (inf.offline) { h += `<div class="sec"><span class="note">Reconnecting to your app…</span></div>`; clearTimeout(S.infoRetry); S.infoRetry = setTimeout(() => { if (S.sel) loadInfo(); }, 2000); }
     else if (inf.error) h += `<div class="sec"><span class="note warn">${esc(inf.error)}</span></div>`;
     else if (!el.isConnected) h += `<div class="sec"><span class="note">This element isn’t on screen right now.</span></div>`;
     else {
-      h += imageSection(el);
-      if (el.tagName.toLowerCase() === 'svg') h += iconSection(el);
+      if (!pg) h += imageSection(el);
+      if (pg) {} else if (el.tagName.toLowerCase() === 'svg') h += iconSection(el);
       else h += propsSection(inf);
       if (inf.classKind === 'dynamic') h += `<div class="sec"><span class="note warn">${esc(inf.classReason)}</span></div>`;
-      if (inf.text?.editable) h += sec('Content', `<label class="inp area"><textarea data-text="1" rows="1" aria-label="Text">${esc(inf.text.value)}</textarea></label>`);
+      if (pg) {} else if (inf.text?.editable) h += sec('Content', `<label class="inp area"><textarea data-text="1" rows="1" aria-label="Text">${esc(inf.text.value)}</textarea></label>`);
       else if (isText(el)) h += sec('Content', `<span class="note">${esc(inf.text?.reason || '')}</span>`);
-      if (isText(el) || inf.text?.editable) {
+      if (pg || isText(el) || inf.text?.editable) {
         // next/font names fonts like "__geistSans_1e4310": show "Geist Sans".
         const fam = camelWords(cs(el).fontFamily.split(',')[0].replace(/["']/g, '').replace(/^_+/, '').replace(/_[0-9a-f]{4,}$/i, '').replace(/_Fallback.*$/, '')).replace(/^./, (c) => c.toUpperCase());
         const fw = val('fontWeight');
@@ -1661,10 +1993,10 @@
         h += sec('Typography', `<button class="inp fontBtn${S.cpick === 'font' ? ' on' : ''}" data-act="cpick" data-v="font" title="Font" aria-label="Font: ${esc(famName)}"><span style="font-family:'${esc(famName)}',system-ui">${esc(famName)}</span>${ico('chev', 12)}</button>
           <div class="r2"><div class="fl"><span class="flab">Weight</span><label class="inp"><select data-sel="fontWeight" aria-label="Weight">${[[100, 'Thin'], [200, 'Extra light'], [300, 'Light'], [400, 'Regular'], [500, 'Medium'], [600, 'Semibold'], [700, 'Bold'], [800, 'Extra bold'], [900, 'Black']].map(([v, n]) => `<option value="${v}"${v === fw ? ' selected' : ''}>${n}</option>`).join('')}</select>${ico('chev', 12)}</label></div>${lf('Size', nf('fontSize', '<b class="tg">T</b>', 'Font size'))}</div>
           <div class="r2">${lf('Line height', nf('lineHeight', 'lh', 'Line height'))}${lf('Letter spacing', nf('letterSpacing', 'ls', 'Letter spacing', '%'))}</div>
-          <div class="r2"><div class="ibs">${[['left', 'alL'], ['center', 'alC'], ['right', 'alR']].map(([v, i]) => `<button class="ib${val('align') === v ? ' on' : ''}" data-act="set" data-p="align" data-v="${v}" title="Align ${v}">${ico(i)}</button>`).join('')}</div>${textStyleToggles()}</div>`);
-        h += sec('Text color', colorRow('color', 'Text color'));
+          <div class="r2"><div class="ibs">${[['left', 'alL'], ['center', 'alC'], ['right', 'alR']].map(([v, i]) => `<button class="ib${val('align') === v ? ' on' : ''}" data-act="set" data-p="align" data-v="${v}" title="Align ${v}">${ico(i)}</button>`).join('')}</div>${textStyleToggles()}</div>
+          ${lf('Color', colorRow('color', 'Text color'))}`);
       }
-      h += layoutSections(el);
+      if (!pg) h += layoutSections(el);
       if (el.tagName.toLowerCase() === 'svg') {
         h += sec('Icon color', colorRow('color', 'Icon color'));
         h += sec('Appearance', `<div class="r2">${lf('Opacity', nf('opacity', 'opaSq', 'Opacity', '%'))}<span></span></div>`);
@@ -1682,17 +2014,17 @@
       // separately" toggle sits in the section header, like Paper's.
       const opaF = lf('Opacity', nf('opacity', 'opaSq', 'Opacity', '%'));
       const cornersBtn = showRadius ? `<button class="ib hbtn${indep ? ' on' : ''}" data-act="corners" title="Set each corner separately" aria-pressed="${!!indep}">${ico('corners')}</button>` : '';
-      h += sec('Appearance', showRadius ? `<div class="r2">${opaF}${lf('Corner radius', nf('radius', 'radAll', 'Corner radius'))}</div>
+      if (!pg) h += sec('Appearance', showRadius ? `<div class="r2">${opaF}${lf('Corner radius', nf('radius', 'radAll', 'Corner radius'))}</div>
         ${indep ? `<div class="r4">${nf('rTL', cornerIco(0), 'Top left')}${nf('rTR', cornerIco(90), 'Top right')}${nf('rBR', cornerIco(180), 'Bottom right')}${nf('rBL', cornerIco(270), 'Bottom left')}</div>` : ''}${clipRow(el)}` : `<div class="r2">${opaF}<span></span></div>`, cornersBtn);
       // On text, "Fill" sits right under "Text color" and means the box behind it: call it Background there.
-      const fillName = isTextOnly(el) ? 'Background' : 'Fill';
+      const fillName = pg ? 'Background' : isTextOnly(el) ? 'Background' : 'Fill';
       const hasImgFill = !!bgImgOf(el) && el.tagName.toLowerCase() !== 'img';
       const fillAct = hasFill ? hb('rmFill', 'minus', `Remove ${fillName.toLowerCase()}`) : hb(el.tagName.toLowerCase() === 'img' ? 'imgFillMenu' : 'addFill', 'plus', `Add ${fillName.toLowerCase()}`);
       h += sec(fillName, (hasImgFill ? imgFillRow(el) : '') + (hasFill ? fillBody(g, el) : ''), fillAct);
       const hasStroke = val('borderW') > 0;
-      h += sec('Stroke', hasStroke ? colorRow('borderC', 'Stroke color', 'rmStroke') + `<div class="r2">${lf('Width', nf('borderW', 'sw', 'Stroke width'))}<span></span></div>` : '', hasStroke ? hb('rmStroke', 'minus', 'Remove stroke') : hb('addStroke', 'plus', 'Add stroke'));
+      if (!pg) h += sec('Stroke', hasStroke ? colorRow('borderC', 'Stroke color', 'rmStroke') + `<div class="r2">${lf('Width', nf('borderW', 'sw', 'Stroke width'))}<span></span></div>` : '', hasStroke ? hb('rmStroke', 'minus', 'Remove stroke') : hb('addStroke', 'plus', 'Add stroke'));
       const sh = shadowOf();
-      h += sec('Effects', sh !== 'none' ? shadowBody() : '', sh !== 'none' ? hb('rmShadow', 'minus', 'Remove shadow') : hb('set', 'plus', 'Add shadow', 'sm', 'data-p="shadow"'));
+      if (!pg) h += sec('Effects', sh !== 'none' ? shadowBody() : '', sh !== 'none' ? hb('rmShadow', 'minus', 'Remove shadow') : hb('set', 'plus', 'Add shadow', 'sm', 'data-p="shadow"'));
     }
     const st = p.querySelector('.scroll')?.scrollTop || 0;
     // Redraws must never steal the field you're in: keep its focus, caret and what you've typed.
@@ -1876,10 +2208,14 @@
   // Cursors and capture layers follow the tool: arrow to select, the app's own cursors to interact, a hand to move.
   function syncTool() {
     document.body.dataset.tool = S.mode === 'preview' ? 'present' : S.tool;
-    D?.documentElement?.classList.toggle('kerf-pick', picking() || (S.mode === 'edit' && S.tool === 'annotate'));
+    // Switched on and off through Tovi's own <style> in the app's head, never a class on the app's <html>: React
+    // (Next.js) checks <html> when the page loads and reports any attribute it didn't render as an error.
+    const st = D?.getElementById('kerf-pick-style');
+    if (st) st.media = picking() || (S.mode === 'edit' && (S.tool === 'annotate' || S.tool === 'comment')) ? 'all' : 'not all';
   }
   function renderAll() {
     renderTop(); renderBar(); renderLeft(); renderPanel(); renderAsk(); renderMarks();
+    renderCoach();
   }
 
   /* ---------- outlines follow the page ---------- */
@@ -1899,7 +2235,14 @@
     }
   }
   // The label on the canvas names the kind of element only (Heading, Button, Card); the panel has the rest.
-  const labelOf = (el) => kindOf(el);
+  // The canvas tag names the element as it is in the code: h1, p, img, section… and components by their own name.
+  const labelOf = (el) => { const n = el.getAttribute('data-kerf-n') || ''; return useOf(el) && /^[A-Z]/.test(n) ? n : el.tagName.toLowerCase(); };
+  // Elements on this page that share a class with the selection, for "All 15 .mt-4" (one per place in the code).
+  const clsGroup = (cls) => (D && cls ? [...D.querySelectorAll('.' + CSS.escape(cls))].filter((x) => pick(x) === x) : []);
+  function clsOptions(el) {
+    const own = [...el.classList].filter((c) => !c.includes(':') && !c.startsWith('kerf'));
+    return own.map((c) => [c, clsGroup(c).length]).filter(([, n]) => n > 1).sort((a, b) => a[1] - b[1]).slice(0, 6);
+  }
   // What Tovi is working on, shown like a selection in Tovi's pink: an outline per element (a card, a heading, a
   // section) with a tag naming it and what Tovi is doing ("Pricing · Reviewing"). States: scan (Diagnose reviewing
   // it, a slow light sweep), look (thinking about it, outline only), edit (changing it now, a pulse), done (a check).
@@ -1916,7 +2259,8 @@
   const workClear = () => { S.working = S.working.filter((w) => w.state !== 'look' && w.state !== 'scan'); };
   function workDone(locs) { const now = Date.now(); for (const w of S.working) if (!locs || locs.includes(w.loc)) { w.state = 'done'; w.t = now; } }
   // Elements in scope for a request: the selection (and anything selected with it), or the visible sections.
-  const scopeLocs = () => (S.sel ? uniq([S.sel.el, ...(S.multi || []).map((x) => x.el || x)].map(locOfEl)) : pageBlocks().filter(onScreen).map(locOfEl)).filter(Boolean).slice(0, 12);
+  // The whole page selected (nothing picked) means the visible sections, like no selection.
+  const scopeLocs = () => (S.sel && !S.sel.page ? [...new Set([S.sel.el, ...(S.multi || []).map((x) => x.el || x)].map(locOfEl).filter(Boolean))] : pageBlocks().filter(onScreen).map(locOfEl)).filter(Boolean).slice(0, 12);
   function drawWork() {
     let host = $('work');
     if (!host) { host = document.createElement('div'); host.id = 'work'; $('ov').appendChild(host); }
@@ -1951,14 +2295,14 @@
     refind();
     const edit = S.mode === 'edit';
     place($('hov'), picking() && S.hover !== S.sel?.el ? S.hover : null, S.hover ? labelOf(S.hover) : '');
-    place($('sel'), edit ? S.sel?.el : null, S.sel ? labelOf(S.sel.el) : '');
-    if (edit && S.sel?.el?.isConnected) {
+    place($('sel'), edit && !S.sel?.page ? S.sel?.el : null, S.sel ? labelOf(S.sel.el) : '');
+    if (edit && S.sel?.el?.isConnected && !S.sel.page) {
       const r = S.sel.el.getBoundingClientRect(), dim = $('sel').querySelector('.dim');
       const t = `${Math.round(r.width)} × ${Math.round(r.height)}`;
       if (dim.textContent !== t) dim.textContent = t;
       $('sel').classList.toggle('comp', !!(useOf(S.sel.el) && /^[A-Z]/.test(S.sel.el.getAttribute('data-kerf-n') || '')));
     }
-    const sib = edit && S.sel && S.scope !== 'here' ? [...(S.sel.repeat > 1 ? [...sameLoc(S.sel.el)].filter((x) => x !== S.sel.el && (S.scope !== 'variant' || x.className === S.sel.el.className)) : []), ...(S.simScope === 'all' && picking() ? (S.sel.similar || []) : [])].slice(0, 60) : [];
+    const sib = edit && S.sel && S.clsScope ? clsGroup(S.clsScope).filter((x) => x !== S.sel.el).slice(0, 60) : edit && S.sel && S.scope !== 'here' ? [...(S.sel.repeat > 1 ? [...sameLoc(S.sel.el)].filter((x) => x !== S.sel.el && (S.scope !== 'variant' || x.className === S.sel.el.className)) : []), ...(S.simScope === 'all' && picking() ? (S.sel.similar || []) : [])].slice(0, 60) : [];
     pool($('sibs'), sib.length, 'sib').forEach((b, i) => place(b, sib[i] || null, null));
     const aEls = D ? (S.amber || []).flatMap((loc) => [...D.querySelectorAll(q(loc))]).slice(0, 60) : [];
     pool($('amb'), aEls.length, 'amber').forEach((b, i) => place(b, aEls[i] || null, null));
@@ -1993,7 +2337,8 @@
     [0, 300, 1200].forEach((ms) => setTimeout(() => { const a = D.activeElement; if (!touched && a && a !== D.body && /^(input|textarea|select)$/i.test(a.tagName)) a.blur(); }, ms));
     // Selecting shows a plain arrow over the app; interacting keeps the app's own cursors.
     const st = D.createElement('style');
-    st.textContent = 'html.kerf-pick, html.kerf-pick *{cursor:default!important}';
+    st.id = 'kerf-pick-style';
+    st.textContent = '*{cursor:default!important}';
     (D.head || D.documentElement).appendChild(st);
     syncTool();
     // ⌘-clicking a link would open a new browser tab: follow it in place instead.
@@ -2061,7 +2406,7 @@
     renderAll();
   }
   frame.addEventListener('load', bindApp);
-  $('devLabel').addEventListener('click', () => { if (S.mode !== 'edit') return; if (S.tool !== 'select') setTool('select'); S.multi = []; select(null); S.pageSel = true; renderPanel(); });
+  $('devLabel').addEventListener('click', () => { if (S.mode !== 'edit') return; if (S.tool !== 'select') setTool('select'); S.multi = []; if (D?.body) select(D.body, { page: true }); });
   addEventListener('resize', () => { if (innerWidth < 900 && S.layersOpen) { S.layersOpen = false; renderLeft(); renderTop(); } });
 
   // Clicking outside a floating card closes it.
@@ -2099,11 +2444,11 @@
       else if (S.card && !S.card.busy && S.card.where !== 'chat') { S.card = null; S.amber = []; renderAll(); }
       else if (S.askOpen) { S.askOpen = false; S.amber = []; renderAsk(); renderBar(); }
       else if (S.changesOpen) { S.changesOpen = false; renderChanges(); }
-      else if (S.tool === 'annotate') setTool('select');
+      else if (S.cmtDraft || S.cmtOpen) { S.cmtDraft = S.cmtOpen = null; renderMarks(); }
+      else if (S.tool === 'annotate' || S.tool === 'comment') setTool('select');
       else if (S.side === 'history') { S.side = 'design'; renderAll(); }
       else if (S.mode === 'edit' && S.multi.length) { S.multi = []; renderPanel(); }
-      else if (S.mode === 'edit' && S.sel) select(null);
-      else if (S.pageSel) { S.pageSel = false; renderPanel(); }
+      else if (S.mode === 'edit' && S.sel && !S.sel.page) select(null);
       else if (S.mode === 'preview') setMode('edit');
       else if (S.tool !== 'select') setTool('select');
       return;
@@ -2116,6 +2461,7 @@
     else if (k === 'p') { if (S.mode === 'preview') setMode('edit'); setTool('interact'); }
     else if (k === 'i' && (!picking() || !S.sel)) startInsert();
     else if (k === 'a' && S.mode === 'edit') setTool(S.tool === 'annotate' ? 'select' : 'annotate');
+    else if (k === 'c' && S.mode === 'edit' && !e.metaKey && !e.ctrlKey) setTool(S.tool === 'comment' ? 'select' : 'comment');
     else if (S.mode === 'edit' && k === 'enter' && S.sel) beginText();
     else return;
     e.preventDefault();
@@ -2174,6 +2520,17 @@
       case 'toastClose': $('toast').hidden = true; break;
       case 'scope': S.scope = v; S.cpick = S.cp = null; renderPanel(); break;
       case 'scopeMenu': scopeMenu(v, a); break;
+      case 'clsMenu': {
+        const s = S.sel; if (!s) break;
+        const r = a.getBoundingClientRect();
+        const one = !S.clsScope && !(S.simScope === 'all' && s.similar?.length);
+        openMenu([
+          { label: 'This element only', on: one, run: () => { S.clsScope = null; S.simScope = 'one'; renderPanel(); } },
+          ...(s.similar?.length ? [{ num: s.similar.length + 1, label: `All ${s.similar.length + 1} look-alikes`, on: !S.clsScope && S.simScope === 'all', run: () => { S.clsScope = null; S.simScope = 'all'; renderPanel(); } }] : []),
+          ...clsOptions(s.el).map(([c, k]) => ({ num: k, label: `All ${k} .${c}`, on: S.clsScope === c, run: () => { S.clsScope = c; renderPanel(); } })),
+        ], { x: r.right - 240, y: r.bottom + 6 });
+        break;
+      }
       case 'srcScope': S.srcScope = v; renderPanel(); break;
       case 'sizeOnly': S.sizeOnly[S.device] = v === 'true'; renderPanel(); break;
       case 'reveal': S.reveal = { el: S.sel?.el, ...(S.reveal?.el === S.sel?.el ? S.reveal : {}), [v]: true }; renderPanel(); break;
@@ -2241,14 +2598,28 @@
       case 'meMenu': meMenu(a); break;
       case 'pagesMenu': pagesMenu(below(a)); break;
       case 'zoomMenu': zoomMenu(below(a)); break;
+      case 'layAdd': {
+        const opts = (v || '').split(',').filter(Boolean), go = (k) => { S.reveal = { el: S.sel?.el, ...(S.reveal?.el === S.sel?.el ? S.reveal : {}), [k]: true }; renderPanel(); };
+        if (opts.length === 1) go(opts[0]);
+        else openMenu(opts.map((k) => ({ label: k === 'pad' ? 'Padding' : 'Margin', run: () => go(k) })), below(a));
+        break;
+      }
+      case 'vpPop': toggleVpPop(); break;
+      case 'vpClose': toggleVpPop(false); break;
+      case 'vpResize': S.vResize = !S.vResize; try { localStorage.setItem('kerf.vpResize', S.vResize ? 'on' : 'off'); } catch {} applyDevice(); renderVpPop(); break;
+      case 'vpOrient': { const land = v === 'landscape'; if (S.vDev) { if (land !== S.vLand) { S.vLand = land; setDevice(S.vDev); } } else if (S.vw && S.vh && land !== S.vw > S.vh) setViewport(S.vKind, 'custom', S.vh, S.vw); break; }
+      case 'vpKind': { if (v === S.vKind) break; if (v === 'mobile') { S.vLand = false; setDevice('ip18pro'); } else { const p = VIEWPORTS.desktop[0]; setViewport('desktop', p[0], p[2], p[3]); } break; }
       case 'shortcuts': shortcuts(); break;
       case 'reload': W?.location.reload(); break;
       case 'history': S.side = S.side === 'history' ? 'design' : 'history'; if (S.side === 'history') refreshVersions(); renderAll(); break;
       case 'peek': peek(+v); break;
       case 'restore': restore(+v); break;
-      case 'pr': openPR(); break;
+      case 'pr': if (coachAt() === 2) coachEnd(); openPR(); break;
+      case 'coachEnd': coachEnd(); break;
       case 'closeModal': $('modal').hidden = true; break;
+      case 'aiNoticeOk': try { localStorage.setItem('kerf.aiNotice', '1'); } catch {} a.closest('.aiNotice')?.remove(); break;
       case 'createPR': createPR(); break;
+      case 'downloadCode': downloadCode(a); break;
     }
   });
   document.addEventListener('change', (e) => {
@@ -2446,6 +2817,23 @@
   }
 
   /* ---------- pull request ---------- */
+  // The whole project as a .zip, with every change in it. Saved by the browser like any download.
+  async function downloadCode(btn) {
+    if (btn?.disabled) return;
+    const label = btn?.innerHTML;
+    if (btn) { btn.disabled = true; btn.innerHTML = `${ico('download')}Preparing…`; }
+    try {
+      const r = await fetch('/__kerf/download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'Tovi couldn’t make the .zip.');
+      const name = (r.headers.get('Content-Disposition') || '').match(/filename="([^"]+)"/)?.[1] || 'project.zip';
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement('a');
+      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      toast(`Downloaded ${name}`, 'Every change you made is in it. Find it in your Downloads folder.');
+    } catch (e) { toast(e.message, '', true); }
+    finally { if (btn?.isConnected) { btn.disabled = false; btn.innerHTML = label; } }
+  }
   async function openPR() {
     await api('/version', {}).then((v) => (S.versions = v)).catch(() => {});
     const p = await api('/project').catch(() => ({}));
@@ -2464,13 +2852,14 @@
     m.innerHTML = `<section class="dialog" role="dialog" aria-modal="true" aria-labelledby="prT">
       <div class="dh"><div style="display:flex;flex-direction:column;gap:4px"><h2 id="prT">${plan?.reuse ? 'Update your pull request' : 'Hand off to developers'}</h2><span class="note">${plan?.reuse ? 'These changes go into the pull request you already opened, with a comment saying what’s new.' : 'Tovi sends your changes as one pull request on GitHub. Developers review it before anything goes live.'}</span></div><button class="ib" data-act="closeModal" aria-label="Close">${ico('x')}</button></div>
       <div class="db">
-        ${!p.repo ? `<span class="note warn">This project isn’t connected to a GitHub repository, so Tovi can’t open a pull request for it.</span>` : plan?.error ? `<span class="note warn">${esc(plan.error)}</span>` : retry ? `<span class="note warn">Your last hand off didn’t reach GitHub. Send it again to finish.</span>` : ''}
+        ${!p.repo ? `<span class="note warn">This project isn’t connected to a GitHub repository, so Tovi can’t open a pull request for it. You can still download your code.</span>` : plan?.error ? `<span class="note warn">${esc(plan.error)}</span>` : retry ? `<span class="note warn">Your last hand off didn’t reach GitHub. Send it again to finish.</span>` : ''}
         <label><span class="secT">Title</span><input class="fld" id="prTitle" value="${esc(retry ? 'Design updates from Tovi' : title)}"${plan?.reuse ? ' disabled title="The pull request keeps its title"' : ''}></label>
         <label><span class="secT">Note for your developers <span class="note" style="font-weight:400">(optional)</span></span><textarea class="fld" id="prBody" rows="3" placeholder="Anything they should know, e.g. why you made these changes"></textarea></label>
+        <label class="prPics"><input type="checkbox" id="prPics" checked><span>Add before and after pictures <span class="note">Anyone who can see the repository can see them, including anything shown on screen.</span></span></label>
         ${ok ? `<div style="display:flex;align-items:center;gap:8px;color:var(--ink2);flex-wrap:wrap"><span class="chip mono" style="color:var(--ink)">${esc(plan?.branch && plan.reuse ? plan.branch : 'kerf/…')}</span>→<span class="chip mono" style="color:var(--ink)">${esc(plan?.base || (plan?.reuse ? 'its pull request' : p.branch || 'main'))}</span><span class="note">${esc(p.repo)}</span></div>` : ''}
         <div class="files"><div class="fh"><span>What changed · ${all.length}</span><span class="note" title="${esc(files.join('\n'))}">${files.length} code file${files.length === 1 ? '' : 's'}</span></div><div class="frs">${all.map((c) => `<div class="fr"><span class="dot" style="margin:0"></span><span>${c.source === 'ai' ? '<span class="src">AI</span> ' : ''}${c.name ? `<b>${esc(c.name)}</b> · ` : ''}${esc(c.label)}</span></div>`).join('') || `<span class="note" style="padding:8px 10px">${retry ? 'Already committed, waiting to be pushed.' : 'Nothing new since your last hand off.'}</span>`}</div></div>
       </div>
-      <div class="df"><button class="outline" data-act="closeModal">Cancel</button><button class="primary solo" data-act="createPR" ${ok ? '' : 'disabled'}>${plan?.reuse ? 'Update pull request' : 'Create pull request'}</button></div></section>`;
+      <div class="df"><button class="outline dlBtn" data-act="downloadCode" title="Save the whole project, with every change, as a .zip">${ico('download')}Download code</button><button class="outline" data-act="closeModal">Cancel</button><button class="primary solo" data-act="createPR" ${ok ? '' : 'disabled'}>${plan?.reuse ? 'Update pull request' : 'Create pull request'}</button></div></section>`;
   }
   async function createPR() {
     const btn = document.querySelector('[data-act="createPR"]');
@@ -2479,12 +2868,12 @@
     try {
       const all = S.prAll || [], note = $('prBody').value.trim();
       const body = `${note ? note + '\n\n' : ''}### What changed\n${all.map((c) => `- ${c.source === 'ai' ? '(AI) ' : ''}${c.name ? `**${c.name}**: ` : ''}${c.label}`).join('\n') || '- (see commits)'}\n\n<details><summary>Code changes</summary>\n\n${all.map((c) => `- \`${c.file}\`: ${c.code || c.label}`).join('\n')}\n</details>\n\nMade with Tovi.`;
-      const r = await api('/pr', { title: $('prTitle').value, body });
+      const r = await api('/pr', { title: $('prTitle').value, body, pictures: $('prPics')?.checked !== false });
       cue('sent');
       $('modal').innerHTML = `<section class="dialog" role="dialog" aria-modal="true"><div class="db" style="padding:20px;gap:10px">
         <span style="display:grid;place-items:center;width:32px;height:32px;border-radius:8px;background:var(--raised)">${ico('check', 16)}</span>
         <h2 style="margin:0;font-size:18px">${r.updated ? 'Pull request updated' : r.needsGitHubStep ? 'Branch pushed' : 'Pull request ready'}</h2>
-        <span class="note">${r.files.length ? `${r.files.length} file${r.files.length === 1 ? '' : 's'}` : 'Your changes'} on <span class="mono">${esc(r.branch)}</span>${r.base ? ` → <span class="mono">${esc(r.base)}</span>` : ''}.${r.needsGitHubStep ? ' Open the link to finish creating the pull request on GitHub.' : ''}</span>
+        <span class="note">${r.files.length ? `${r.files.length} file${r.files.length === 1 ? '' : 's'}` : 'Your changes'} on <span class="mono">${esc(r.branch)}</span>${r.base ? ` → <span class="mono">${esc(r.base)}</span>` : ''}.${r.needsGitHubStep ? ` ${r.ghProblem ? esc(r.ghProblem) : 'Open the link to finish creating the pull request on GitHub.'}` : ''}</span>
         ${r.url ? `<a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.url)}</a>` : ''}</div>
         <div class="df"><button class="primary solo" data-act="closeModal">Done</button></div></section>`;
       S.project = await api('/project').catch(() => S.project);
@@ -2687,7 +3076,7 @@
   // fixes the rest through Tasks, as one undoable batch.
   async function runDiagnose(scope) {
     if (S.diagnosing || S.card?.busy || !D) return;
-    const targets = scope === 'selection' && S.sel ? selectionTargets() : visibleTargets();
+    const targets = scope === 'selection' && S.sel && !S.sel.page ? selectionTargets() : visibleTargets();
     if (!targets.length) { toast('Nothing on screen to review yet.', '', true); return; }
     S.diagnosing = true;
     renderBar();
@@ -2794,7 +3183,7 @@
   function aiContext() {
     let theme = null;
     try {
-      const bg = getComputedStyle(D.body).backgroundColor, n = (bg.match(/[\d.]+/g) || []).map(Number);
+      const bg = getComputedStyle(D.body).backgroundColor, n = rgbaOf(bg);
       if (n.length >= 3 && !(n.length === 4 && n[3] === 0)) theme = 0.299 * n[0] + 0.587 * n[1] + 0.114 * n[2] < 128 ? 'dark' : 'light';
     } catch {}
     return { page: pageName(S.path), path: S.path, device: DEV_LABEL[S.device], width: W?.innerWidth, size: bpParam()?.label?.toLowerCase(), theme, selected: S.sel ? dName(S.sel.el) : null };
@@ -2827,7 +3216,7 @@
     }));
     return own + parts.join('');
   }
-  const loadH2i = () => (h2i ||= new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://unpkg.com/html-to-image@1.11.11/dist/html-to-image.js'; sc.onload = () => res(window.htmlToImage); sc.onerror = rej; document.head.appendChild(sc); }));
+  const loadH2i = () => (h2i ||= new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = '/__kerf/vendor/html-to-image.js'; sc.onload = () => res(window.htmlToImage); sc.onerror = rej; document.head.appendChild(sc); }));
   async function captureScreen(full = false) {
     if (!D || !W) return null;
     try {
@@ -2867,12 +3256,11 @@
   /* ---------- Tovi and its helpers, visible on the canvas ---------- */
   // Tovi (amber) answers the chat. Tasks go to helpers that work in parallel, each with a name and colour.
   // Blue stays the designer's selection and red stays for errors.
-  const AGENTS = [{ name: 'Tovi', color: '#FCBDDD' }, { name: 'Milo', color: '#2DB3A6' }, { name: 'Juno', color: '#E36BA8' }, { name: 'Remi', color: '#5BBF6A' }, { name: 'Nova', color: '#9B7BEA' }];
+  const AGENTS = [{ name: 'Tovi', color: '#B9A2F2' }, { name: 'Milo', color: '#2DB3A6' }, { name: 'Juno', color: '#E36BA8' }, { name: 'Remi', color: '#5BBF6A' }, { name: 'Nova', color: '#E0A53B' }];
   const helperFor = (n) => AGENTS[1 + ((Math.max(1, n) - 1) % 4)];
   const agentNamed = (name) => AGENTS.find((a) => a.name === name) || AGENTS[0];
   const agentOf = () => AGENTS[0]; // one agent on screen: Tovi
   // Tovi's own picture; helpers keep their letter.
-  const TOVI_PIC = 'data:image/png;base64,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';
   const avatar = (a, cls = '') => a.name === 'Tovi'
     ? `<i class="agAv pic ${cls}" title="Tovi"><img src="${TOVI_PIC}" alt=""></i>`
     : `<i class="agAv ${cls}" style="--ac:${a.color}" title="${a.name}">${a.name[0]}</i>`;
@@ -3049,12 +3437,39 @@
     }
   }
 
+  // Pictures Tovi described: it finds the best match itself (the top Unsplash photo, or one drawing) and puts it in,
+  // like any other change. The designer can swap it from the image panel. Only if nothing is found does it ask.
+  async function autoPickImages(m) {
+    const asks = m.proposal.edits.filter((e) => e.structure?.type === 'imageAsk');
+    await Promise.all(asks.map(async (e) => {
+      const { kind, prompt, alt } = e.structure;
+      const r = D?.querySelector(q(e.loc))?.getBoundingClientRect?.();
+      const ratio = r?.width && r?.height ? r.width / r.height : 4 / 3;
+      try {
+        let src = null, credit = '', a = alt;
+        if (kind === 'photo') {
+          const o = ratio > 1.2 ? 'landscape' : ratio < 0.83 ? 'portrait' : 'squarish';
+          const x = (await api('/images/photos?q=' + encodeURIComponent(prompt) + '&orientation=' + o)).photos?.[0];
+          if (!x) return;
+          src = x.url; a = alt || x.alt; credit = x.credit?.name ? `Photo by ${x.credit.name} on Unsplash` : '';
+          api('/images/photo-used', { download: x.download }).catch(() => {});
+        } else {
+          const x = (await api('/images/illustrate', { prompt, width: 1200, height: Math.round(1200 / ratio), theme: aiContext().theme || 'light', count: 1 })).options?.[0];
+          if (!x) return;
+          const slug = prompt.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'illustration';
+          src = (await api('/upload', { name: `${slug}.svg`, data: btoa(unescape(encodeURIComponent(x.svg))) }))?.src;
+          a = alt || x.title;
+        }
+        if (src) e.structure = { type: 'image', src, alt: a || '', ...(credit ? { credit } : {}), kind, prompt, preview: src };
+      } catch { /* nothing found: the designer chooses, as before */ }
+    }));
+  }
   async function runAI(text, targets, where, shown, followUp, atts = [], autoApply = where !== 'notes', opts = {}) {
     text = String(text || '').trim() || (atts.length ? 'Use the attached image.' : '');
     if (!text || (S.card?.busy && !opts.review)) return;
     if (!targets.length) { toast('Nothing on screen to work with yet. Wait for the page to load, or select something.', '', true); return; }
     const history = historyFor();
-    const ctx = followUp ? 'Follow-up' : where === 'chat' && S.sel ? ctxName(S.sel.el) : where === 'notes' ? `${S.notes.length} task${S.notes.length === 1 ? '' : 's'}` : 'Whole screen';
+    const ctx = followUp ? 'Follow-up' : where === 'chat' && useSel() ? ctxName(S.sel.el) : where === 'notes' ? `${S.notes.length} task${S.notes.length === 1 ? '' : 's'}` : 'Whole screen';
     if (!opts.review) S.chat.push({ role: 'user', text, shown: shown || text, ctx, where, atts: atts.map((a) => ({ name: a.name, thumb: a.thumb })) });
     const m = { role: 'kerf', batch: !!opts.notes, second: !!opts.review, checkLabel: opts.notes ? (opts.round > 1 ? 'Final check' : 'Checking the fixes') : opts.round > 1 ? 'Final check' : null, busy: true, status: 'pending', where, targets, noteTexts: where === 'notes' && !followUp ? S.notes.map((n) => n.text) : null, skip: [], started: Date.now(), looked: uniq(targets).map((t) => t.name).filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).slice(0, 40), lookedN: targets.length };
     S.chat.push(m);
@@ -3069,13 +3484,14 @@
       m.proposal = await api('/ai', { request: opts.review ? opts.review : text, light: !!opts.review, fast: !opts.review, targets, history, screen, focus, context: aiContext(), mode: m.mode, images: atts.map((a) => ({ name: a.name, media_type: a.type, data: a.data, orig: a.orig })) });
       S.amber = m.proposal.edits.filter((e) => e.structure?.type !== 'token').map((e) => e.loc);
       if (m.proposal.edits.some((e) => e.structure?.type === 'token') && !S.tokens) loadTokens();
+      await autoPickImages(m);
       if (!m.proposal.edits.length) m.status = m.proposal.ask ? 'ask' : 'info';
     } catch (e) { m.error = e.message; }
     m.busy = false;
     m.took = Math.max(1, Math.round((Date.now() - m.started) / 1000));
     renderAI();
     // Tasks: Apply means apply. Every change is undoable, and the answer has its own Undo.
-    if (autoApply && m.status === 'pending' && chosen(m).length) await decide(m, 'apply');
+    if (autoApply && m.proposal && m.status === 'pending' && chosen(m).length) await decide(m, 'apply');
     workClear();
     saveChat();
     // Tovi checks its own work like a designer stepping back: after a look-and-feel change it screenshots the
@@ -3096,7 +3512,7 @@
       ? `Check the result${round > 1 ? ' once more' : ''}. The designer asked Tovi to fix these notes:\n${list}\nYou applied: ${applied}. The screenshot shows the whole page now. Go through the notes one by one and check on screen that each is really fixed, fully and everywhere it applies, not just in one place. Then look at those same areas for anything still conspicuous, or anything these changes made worse. Fix all of it now with edits. In the message, give a short verdict for each note (e.g. "1 fixed. 2 two labels were still grey, fixed now."). Return no edits only if every note is fully fixed and the areas look right, and then say why.`
       : `${round > 1 ? 'Final check' : 'Second look'}. The designer asked: "${request}". You${round > 1 ? ' have now' : ' already'} applied: ${applied}. The screenshots now show the result. Step back and judge the whole selection the way a demanding design lead at a top product company would in a design review, using the designer moves for this kind of request. Common misses to check: buttons or controls left at their old size or weight when the request is about feel ("premium", "modern"); items that should line up but don't, or alignment faked with fixed margins; spacing between groups not clearly larger than spacing inside a group; secondary text not quiet enough, or the focal point not strong enough; siblings with the same role styled differently (sizes, weights, radii, colours); nested or fussy frames; anything your earlier passes made worse. Fix every miss you find with edits. Return no edits only if it would pass that review as it is, and then say in one short sentence why it works.`;
     const own = notes ? uniq(notes.flatMap((n) => (n.locs || []).map(elOf).filter(Boolean).flatMap((el) => targetsOf(el)))) : [];
-    const targets = uniq([...own, ...(S.sel && !notes ? selectionTargets() : visibleTargets())]).slice(0, 80);
+    const targets = uniq([...own, ...(S.sel && !S.sel.page && !notes ? selectionTargets() : visibleTargets())]).slice(0, 80);
     await runAI(request, targets, 'chat', null, true, [], true, { review: ask, round, notes, full });
   }
   const isLookAndFeel = (t) => /premium|polish|better|clean|modern|nice|improv|refin|elegant|beautif|pop|feel|look|tidy|balance|hierarch|design|luxur|minimal|professional|fresh|sleek|ugly|messy|cluttered/i.test(t) && !/\d\s*(px|%|pt)?\b/.test(t);
@@ -3105,7 +3521,7 @@
     if (m.previewing) { m.previewing = false; previewTokens(m, false); }
     S.amber = [];
     if (v === 'apply') {
-      const hadError = !!D?.querySelector('vite-error-overlay');
+      const hadError = pageBroken();
       m.applying = true;
       renderAI();
       const r = await applyLive(m, chosen(m).map((e) => (e.structure ? e : { ...e, bp: bpParam() }))).catch((e) => ({ error: e.message }));
@@ -3214,15 +3630,26 @@
     const toks = p.edits.filter((e) => e.structure?.type === 'token'), rest = p.edits.filter((e) => e.structure?.type !== 'token');
     const suggest = p.suggest && m.status !== 'applied' ? `<div class="kSuggest"><span>${esc(p.suggest.why)}</span><button data-act2="suggestRun" data-i="${i}" data-v="${p.suggest.mode}">${p.suggest.mode === 'improve' ? 'Improve the system instead' : 'Explore freely instead'} →</button></div>` : '';
     // Explore is a try-on: keep it, undo it, or turn it into the design system.
-    const keep = p.mode === 'explore' && m.status === 'applied' ? (m.kept ? `<div class="kSuggest"><span>Kept. Want it everywhere?</span><button data-act2="keepLook" data-i="${i}">Make it part of the design system →</button></div>` : `<div class="tryOn"><span>Trying this look on your screen.</span><div class="acts"><button class="ghostBtn" data-act2="tryUndo" data-i="${i}">Undo</button><button class="primary applyBtn" data-act2="tryKeep" data-i="${i}">Keep it</button></div><button class="linkBtn" data-act2="keepLook" data-i="${i}">Make it part of the design system →</button></div>`) : '';
+    // A tried look: one quiet row. Keep is the next step; adding it to the design system comes after keeping.
+    const keep = p.mode === 'explore' && m.status === 'applied' ? (m.kept ? `<div class="kSuggest"><div class="toTx"><b>Look kept</b><span>Reuse it everywhere</span></div><button class="outline sm" data-act2="keepLook" data-i="${i}">Add to system</button></div>` : `<div class="tryOn"><div class="toTx"><b>Trying this look</b><span>Not in your system yet</span></div><button class="ghostBtn sm" data-act2="tryUndo" data-i="${i}">Undo</button><button class="primary applyBtn sm" data-act2="tryKeep" data-i="${i}">Keep it</button></div>`) : '';
     const head = m.applying ? `Applying ${n} change${n === 1 ? '' : 's'}…` : m.status === 'applied' ? `Applied ${m.appliedN ?? n} of ${p.edits.length}` : `${p.edits.length} proposed change${p.edits.length === 1 ? '' : 's'}`;
     return `<div class="prop${byNote ? ' byNote' : ''}">${stepsHTML(m)}${badge ? `<span class="badge">${badge}</span>` : ''}${p.ask ? askHTML(m, i) : `<p class="kText">${esc(cleanMsg(p.message))}</p>`}${p.alt && !p.ask ? `<button class="kAlt${m.altUsed ? ' used' : ''}" data-act2="altRun" data-i="${i}"${m.altUsed ? ' disabled' : ''}><span>Try instead</span><b>${esc(p.alt.label)}</b>${ico('chevR', 10)}</button>` : ''}
       ${m.talk?.length ? `<div class="talk">${m.talk.map((t) => `<div>${avatar(agentNamed(t.agent))}<b>${esc(t.agent)}</b><span>${esc(t.text)}</span></div>`).join('')}</div>` : ''}
-      ${byNote ? `<div class="ngs">${notesHTML(m, i)}</div>` : toks.length ? `<div class="edits sys"><div class="edH">${ico('comp', 12)}Design system · ${toks.length} colour${toks.length === 1 ? '' : 's'}${m.status === 'pending' && m.where === 'notes' ? `<button class="pvBtn${m.previewing ? ' on' : ''}" data-act2="tokPreview" data-i="${i}">${ico('eye', 12)}${m.previewing ? 'Previewing' : 'Preview'}</button>` : ''}</div>${toks.map(rowFor(m)).join('')}</div>${rest.length ? `<div class="edits"><div class="edH">On this screen · ${rest.length}</div>${rest.map(rowFor(m)).join('')}</div>` : ''}` : p.edits.length ? `<div class="edits"><div class="edH">${m.applying ? '<i class="spin"></i>' : ''}${head}</div>${p.edits.map(rowFor(m)).join('')}</div>` : ''}
+      ${byNote ? `<div class="ngs">${notesHTML(m, i)}</div>` : toks.length ? `${listBox(m, i, 'sys', `${ico('comp', 12)}Design system · ${toks.length} colour${toks.length === 1 ? '' : 's'}`, toks.map(rowFor(m)), ' sys')}${m.status === 'pending' && m.where === 'notes' ? `<button class="pvBtn${m.previewing ? ' on' : ''}" data-act2="tokPreview" data-i="${i}">${ico('eye', 12)}${m.previewing ? 'Previewing' : 'Preview'}</button>` : ''}${rest.length ? listBox(m, i, 'screen', `On this screen · ${rest.length}`, rest.map(rowFor(m))) : ''}` : p.edits.length ? listBox(m, i, 'all', `${m.applying ? '<i class="spin"></i>' : ''}${head}`, p.edits.map(rowFor(m))) : ''}
       ${suggest}${keep}
       ${m.status === 'applied' && !p.mode?.startsWith('explore') ? `<div class="kDone">${status}<button class="ghostBtn sm" data-act2="tryUndo" data-i="${i}">Undo</button></div>` : ''}
       ${(() => { const need = m.status === 'pending' && !m.applying ? p.edits.filter((e) => e.structure?.type === 'imageAsk').length : 0; if (!need) return ''; const kind = p.edits.find((e) => e.structure?.type === 'imageAsk').structure.kind === 'photo' ? 'photo' : 'illustration'; return `<div class="pickBar"><span>${ico('image', 14)}Choose ${need === 1 ? `the ${kind}` : `${need} ${kind}s`} to finish</span><button class="primary applyBtn" data-act2="pickAll" data-i="${i}">Choose ${need === 1 ? kind : `${kind}s`}</button></div>`; })()}
       ${m.status === 'pending' && p.edits.length && !m.applying && !p.edits.some((e) => e.structure?.type === 'imageAsk') ? `<div class="acts${byNote ? ' tkFoot' : ''}">${byNote ? `<span class="tkN">${n} change${n === 1 ? '' : 's'}</span>` : ''}<button class="ghostBtn" data-act2="decide" data-i="${i}" data-v="discard">Discard</button><button class="primary applyBtn" data-act2="decide" data-i="${i}" data-v="apply" ${n ? '' : 'disabled'}>${p.mode === 'explore' ? (n < p.edits.length ? `Try ${n} of ${p.edits.length}` : 'Try this look') : byNote ? 'Apply' : n < p.edits.length ? `Apply ${n} of ${p.edits.length}` : `Apply ${n === 1 ? 'change' : `${n} changes`}`}</button></div>` : m.status === 'applied' && !p.mode?.startsWith('explore') ? '' : status}</div>`;
+  }
+  // A reply's change list folds behind its header ("Applied 11 of 12 ›"). While the changes still wait for you, the
+  // first three show with "Show N more", so you can see what you're approving.
+  function listBox(m, i, key, headHTML, rows, cls = '') {
+    m.open ||= {};
+    const pending = m.status === 'pending' || m.applying;
+    const open = m.open[key] ?? false, peek = 3;
+    const shown = open ? rows : pending ? rows.slice(0, peek) : [];
+    const more = !open && pending && rows.length > peek ? `<button class="edMore" data-act2="edOpen" data-i="${i}" data-v="${key}">Show ${rows.length - peek} more${ico('chev', 10)}</button>` : '';
+    return `<div class="edits${cls}${open || (pending && rows.length) ? '' : ' shut'}"><button class="edH edT" data-act2="edOpen" data-i="${i}" data-v="${key}" aria-expanded="${open}">${headHTML}<span class="edC">${ico(open ? 'chev' : 'chevR', 10)}</span></button>${shown.join('')}${more}</div>`;
   }
   // When a request is wide open, Tovi asks one question with a few directions (press 1–3) instead of guessing.
   function askHTML(m, i) {
@@ -3232,7 +3659,7 @@
   const askPick = (m, k) => {
     if (!m?.proposal?.ask || m.picked != null || S.card?.busy) return;
     m.picked = k;
-    runAI(m.proposal.ask.options[k], m.targets?.length ? m.targets : S.sel ? selectionTargets() : visibleTargets(), m.where, null, true);
+    runAI(m.proposal.ask.options[k], m.targets?.length ? m.targets : useSel() ? selectionTargets() : visibleTargets(), m.where, null, true);
   };
   // "Looked at 14 elements · Thought for 9s", which opens to show what Tovi read.
   function stepsHTML(m, live) {
@@ -3291,6 +3718,9 @@
   });
   document.addEventListener('pointerup', () => { if (cardDrag) { cardDrag = null; document.body.classList.remove('dragging'); } });
   document.addEventListener('dblclick', (e) => { if (e.target.closest?.('[data-drag]') && !e.target.closest('button')) { S.cardMin = !S.cardMin; renderAI(); } });
+  // Before the first AI request: what leaves this Mac and where it goes, once, in one quiet line.
+  const aiNoticeSeen = () => { try { return localStorage.getItem('kerf.aiNotice') === '1'; } catch { return true; } };
+  const aiNoticeHTML = () => (aiNoticeSeen() ? '' : `<div class="aiNotice" role="note"><span>Asking Tovi sends your request, the selected code, your colours and fonts, and a screenshot to your AI provider.</span><button data-act="aiNoticeOk">Got it</button></div>`);
   const replyForm = (where) => composer('replyIn', { form: 'reply', where, placeholder: 'Reply to Tovi…' });
   function renderAsk() {
     const a = $('ask');
@@ -3309,12 +3739,12 @@
   }
   function chatHTML() {
     const ctx = S.sel ? esc(ctxName(S.sel.el)) : 'Whole screen';
-    const msgs = S.chat.map((m, i) => (m.role === 'user' ? `<div class="uMsg"><span class="uCtx">${esc(m.ctx)}</span>${m.atts?.length ? `<div class="uAtt">${m.atts.map((a) => `<img src="${a.thumb}" alt="${esc(a.name)}" title="${esc(a.name)}">`).join('')}</div>` : ''}<div class="bub">${esc(m.shown || m.text)}</div></div>` : `<div class="kMsg">${m.second ? `<div class="kSecond">${avatar(AGENTS[0])}${m.checkLabel || 'Second look'}</div>` : ''}${kerfHTML(m, i)}${m.progress && !(m.busy && m.steps) ? `<div class="diagProg"><span>${esc(m.progress)}</span>${m.noStop ? '' : '<button class="ghostBtn" data-act="diagStop">Stop</button>'}</div>` : ''}${!m.busy && m.pages?.length > 1 ? `<div class="diagPages">${m.pages.map((x) => `<button data-act="goPage" data-v="${esc(x.path)}"${x.path === S.path ? ' class="on"' : ''}><span>${esc(x.name)}</span><b>${x.error ? 'Couldn’t review' : x.n ? `${x.n} note${x.n === 1 ? '' : 's'}` : 'Looks good'}</b></button>`).join('')}</div>` : ''}</div>`)).join('');
+    const msgs = S.chat.map((m, i) => (m.role === 'user' ? `<div class="uMsg">${m.ctx && m.ctx !== 'Whole screen' ? `<span class="uCtx">${esc(m.ctx)}</span>` : ''}${m.atts?.length ? `<div class="uAtt">${m.atts.map((a) => `<img src="${a.thumb}" alt="${esc(a.name)}" title="${esc(a.name)}">`).join('')}</div>` : ''}<div class="bub">${esc(m.shown || m.text)}</div></div>` : `<div class="kMsg">${m.second ? `<div class="kSecond">${avatar(AGENTS[0])}${m.checkLabel || 'Second look'}</div>` : ''}${kerfHTML(m, i)}${m.progress && !(m.busy && m.steps) ? `<div class="diagProg"><span>${esc(m.progress)}</span>${m.noStop ? '' : '<button class="ghostBtn" data-act="diagStop">Stop</button>'}</div>` : ''}${!m.busy && m.pages?.length > 1 ? `<div class="diagPages">${m.pages.map((x) => `<button data-act="goPage" data-v="${esc(x.path)}"${x.path === S.path ? ' class="on"' : ''}><span>${esc(x.name)}</span><b>${x.error ? 'Couldn’t review' : x.n ? `${x.n} note${x.n === 1 ? '' : 's'}` : 'Looks good'}</b></button>`).join('')}</div>` : ''}</div>`)).join('');
     return `<div class="chatScroll" id="chatScroll">${msgs || `<div class="chatEmpty"><img class="ceAvatar" src="${TOVI_PIC}" alt=""><b>What should change?</b><span>Select something, or ask about the whole screen. Tovi proposes the edit first, and you approve it.</span><div class="ceHints">${['Make this feel more premium', 'Improve the contrast', 'Tighten the spacing'].map((t) => `<button data-act2="chatHint" data-v="${t}">${t}</button>`).join('')}</div></div>`}</div>
-      <div class="comp">${tasksShown() && !(S.card?.busy && S.card.steps) ? tasksHTML(S.card?.busy && S.card.where === 'notes') : ''}${composer('chatIn', { form: 'chat', ctx, placeholder: 'Describe a change, or follow up…' })}</div>`;
+      <div class="comp">${aiNoticeHTML()}${tasksShown() && !(S.card?.busy && S.card.steps) ? tasksHTML(S.card?.busy && S.card.where === 'notes') : ''}${composer('chatIn', { form: 'chat', ctx, placeholder: 'Describe a change, or follow up…' })}</div>`;
   }
   function sendChat() {
-    take('chatIn', (v, atts) => runAI(v, S.sel ? selectionTargets() : visibleTargets(), 'chat', null, false, atts));
+    take('chatIn', (v, atts) => runAI(v, useSel() ? selectionTargets() : visibleTargets(), 'chat', null, false, atts));
   }
 
   /* composer: one message box for Ask, replies, chat and notes, with images and dictation */
@@ -3328,7 +3758,7 @@
     const rec = mic?.id === id, has = (S.drafts[id] || '').trim() || atts.length;
     return `<form class="kc${o.big ? ' big' : ''}${o.bar ? ' slim' : ''}" data-form="${o.form}" data-where="${o.where || ''}" data-kc="${id}">
       ${atts.length ? `<div class="kcAtt">${atts.map((a, i) => `<span class="kcThumb" title="${esc(a.name)}"><img src="${a.thumb}" alt="${esc(a.name)}"><button type="button" data-act2="attX" data-id="${id}" data-i="${i}" aria-label="Remove ${esc(a.name)}">${ico('x', 10)}</button></span>`).join('')}</div>` : ''}
-      ${o.ctx ? `<div class="kcTop"><span class="kcCtx" title="What Tovi will look at">${ico(S.sel ? 'frame' : 'desktop', 12)}${o.ctx}</span></div>` : ''}
+      ${o.ctx ? `<div class="kcTop">${o.form === 'chat' ? ctxChip() : S.sel && !S.sel.page ? `<span class="kcCtx" title="What Tovi is talking about">${ico('frame', 12)}${o.ctx}</span>` : ''}</div>` : ''}
       <div class="kcRow">${o.lead || ''}<textarea id="${id}" rows="1" placeholder="${esc(o.placeholder)}" aria-label="${esc(o.placeholder)}">${esc(S.drafts[id] || '')}</textarea></div>
       <div class="kcBar">
         <button type="button" class="kcB" data-act2="attach" data-id="${id}" title="Attach images · or paste / drop them here" aria-label="Attach images">${ico(o.bar ? 'plus' : 'clip', 15)}</button>
@@ -3472,7 +3902,7 @@
   });
 
   /* annotations */
-  function shapeSVG(n, i, draft, hl, dy = 0) {
+  function shapeSVG(n, i, draft, hl) {
     // Notes for Tovi are pink (Tovi's colour), never blue: blue means "what you're touching".
     const tovi = n.by === 'tovi', z = S.z || 1;
     const st = `stroke="var(--noteLine)" stroke-width="${1.5 / z}" stroke-dasharray="${5 / z} ${4 / z}" fill="var(--noteArea)"`;
@@ -3480,45 +3910,68 @@
     // A written note shows only its marker; its area comes back while its task is hovered.
     const o = n;
     if (i != null && !hl) n = { ...n, shape: n.shape === 'pin' ? 'pin' : 'none' };
+    // A note on an element: its outline in Tovi's lavender, with the element's name, while it's drafted or hovered.
+    if (o.shape === 'el' && (draft || hl)) {
+      const r = elRectOf(o);
+      if (r) s = `<rect x="${r.x}" y="${r.y}" width="${r.w}" height="${r.h}" rx="${2 / z}" ${st}/><g transform="translate(${r.x} ${r.y}) scale(${1 / z})"><foreignObject class="cPinFO" x="0" y="-21" width="240" height="20"><div xmlns="http://www.w3.org/1999/xhtml" class="elTag">${esc(o.name || 'Element')}</div></foreignObject></g>`;
+    }
     if (n.shape === 'box') s = `<rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="6" ${st}/>`;
     else if (n.shape === 'circle') s = `<ellipse cx="${n.x + n.w / 2}" cy="${n.y + n.h / 2}" rx="${n.w / 2}" ry="${n.h / 2}" ${st}/>`;
     else if (n.shape === 'arrow') { const a = Math.atan2(n.y2 - n.y, n.x2 - n.x), L = 12; s = `<path d="M${n.x} ${n.y}L${n.x2} ${n.y2}M${n.x2} ${n.y2}L${n.x2 - L * Math.cos(a - 0.5)} ${n.y2 - L * Math.sin(a - 0.5)}M${n.x2} ${n.y2}L${n.x2 - L * Math.cos(a + 0.5)} ${n.y2 - L * Math.sin(a + 0.5)}" stroke="var(--noteLine)" stroke-width="${1.75 / z}" stroke-linecap="round" fill="none"/>`; }
-    const [bx, by] = o.shape === 'pin' || o.shape === 'arrow' ? [o.x, o.y] : [o.x + o.w, o.y];
-    // The marker, like Figma's Dev Mode annotations: a small dot on the exact spot and a number tag just above and
-    // to the right, so it never covers what it points at. No shadow: a thin halo keeps it readable on any page.
-    // Tovi's own notes are pink; the note you're hovering opens its tag to show what it says.
-    const tag = (num, text) => {
-      const label = text ? `${num} · ${text}` : String(num), w = Math.round(12 + label.length * 6.4);
-      // dy lifts a tag that would sit on another one; a hairline leads from the dot up to it.
-      const lead = dy ? `<path class="nLead" d="M0 -3.5V${-25 + dy + 18}H7"/>` : '';
-      return `<g class="noteTag${tovi ? ' tovi' : ''}${hl ? ' hl' : ''}" transform="translate(${bx} ${by}) scale(${1 / z})">${lead}<circle class="nDot" r="3.5"/><g transform="translate(7 ${-25 + dy})"><rect width="${w}" height="18" rx="6"/><text x="${w / 2}" y="12.5" text-anchor="middle">${esc(label)}</text></g></g>`;
-    };
-    if (i != null) { const t = String(o.title || o.text || '').trim().replace(/\s+/g, ' '); s += tag(i + 1, hl && t ? (t.length > 34 ? t.slice(0, 33) + '…' : t) : ''); }
-    else if (n.shape === 'pin') s += `<g class="noteTag draft" transform="translate(${n.x} ${n.y}) scale(${1 / z})"><circle class="nDot" r="3.5"/></g>`;
+    const [bx, by] = pinAt(o);
+    // Notes for Tovi are numbered circles on the spot (1, 2, 3, like Figma's annotations), matching the task list.
+    // Hovering one (or its task) opens it into a preview with the task and what it says. Screen-sized at any zoom.
+    const num = i != null ? i + 1 : S.notes.length + 1;
+    const text = String((tovi ? o.title || o.problem : '') || o.text || '').trim();
+    const html = `<div xmlns="http://www.w3.org/1999/xhtml" class="cPin num${tovi ? ' tovi' : ''}${hl ? ' hl' : ''}${draft ? ' draft' : ''}"${i != null ? ` data-pin="${num}" data-act2="tkOpen" data-i="${i}" role="button" tabindex="-1" aria-label="Task ${num}: ${esc(text)}"` : ''}><span class="cNum">${num}</span>${hl && i != null ? `<span class="cTx"><span class="cMeta"><b>${tovi ? 'Tovi' : `Task ${num}`}</b><span class="cTime">${ago(o.at)}</span></span><span class="cBody">${esc(text)}</span></span>` : ''}</div>`;
+    s += pinFO(bx, by, html, true);
     return s;
   }
-  // Tags of notes that sit close together are stacked upwards instead of overlapping (screen pixels, any zoom).
-  // The hovered note is drawn last so its open tag sits on top.
-  const tagLabel = (n, i, hl) => { const t = String(n.title || n.text || '').trim().replace(/\s+/g, ' '); return hl && t ? `${i + 1} · ${t.length > 34 ? t.slice(0, 33) + '…' : t}` : String(i + 1); };
+  // A pin drawn at a spot on the page, screen-sized at any zoom. center: the spot is the pin's centre (numbered
+  // notes); otherwise its sharp bottom-left corner (comment pins). Near the right edge it opens to the left.
+  function pinFO(bx, by, html, center) {
+    const z = S.z || 1, roomL = W ? bx - W.scrollX : 0, roomR = W ? $('ov').clientWidth - roomL : 1e9;
+    const flip = roomR < (PIN_W - 8) / z && roomL > roomR, c = center ? 12 : 0;
+    if (flip) html = html.replace('class="cPin', 'class="cPin flip');
+    return `<g transform="translate(${bx} ${by}) scale(${1 / z})"><foreignObject class="cPinFO" x="${flip ? -PIN_W + c : -c}" y="${-PIN_BOX + c}" width="${PIN_W}" height="${PIN_BOX}">${html}</foreignObject></g>`;
+  }
+  // Where a note's pin sits: on the spot for a pin, the tail of an arrow, the top-right corner of a box or circle.
+  const elRectOf = (n) => { const el = n.shape === 'el' && n.locs?.[0] ? elOf(n.locs[0]) : null; if (!el || !W) return null; const r = el.getBoundingClientRect(); return r.width || r.height ? { x: r.left + W.scrollX, y: r.top + W.scrollY, w: r.width, h: r.height } : null; };
+  const pinAt = (n) => { if (n.shape === 'el') { const r = elRectOf(n); return r ? [r.x + r.w, r.y] : [n.x, n.y]; } return n.shape === 'pin' ? [n.x, n.y] : n.shape === 'arrow' ? [n.x, n.y] : [n.x + (n.w || 0), n.y]; };
+  const PIN_W = 260, PIN_BOX = 160;
+  const ago = (t) => {
+    if (!t) return '';
+    const m = Math.round((Date.now() - t) / 60000);
+    return m < 1 ? 'Just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
+  };
+  /* ---------- comments (for people; notes are for Tovi) ---------- */
+  // A comment is a thread pinned to a spot on one page: who wrote it, when, what, the replies, and whether it's
+  // resolved. Authors are stored with each message, so comments from several people sit side by side.
+  S.comments = [];
+  S.cmtDraft = null; S.cmtOpen = null; S.hlCmt = null;
+  const me = () => ({ name: S.me?.name || 'You', login: S.me?.login || null, avatar: S.me?.avatar || null });
+  // Your own picture is never stored in a comment (it can be large): it's looked up when the comment is shown.
+  const avHTML = (a) => { const ini = esc(String(a?.name || '?').trim()[0] || '?').toUpperCase(); const src = a?.avatar || ((a?.login && a.login === S.me?.login) || a?.name === S.me?.name ? S.me?.avatar : null); return src ? `<img src="${esc(src)}" alt="" data-i="${ini}" onerror="this.replaceWith(this.dataset.i)">` : ini; };
+  const cmtShown = () => (S.mode === 'edit' && S.tool === 'comment' ? S.comments.filter((c) => c.page === (S.path || '/') && (!c.resolved || S.cmtOpen === c.id)) : []);
+  function commentSVG(c) {
+    const hl = S.hlCmt === c.id && S.cmtOpen !== c.id, n = c.replies?.length || 0;
+    const html = `<div xmlns="http://www.w3.org/1999/xhtml" class="cPin cmt${hl ? ' hl' : ''}${S.cmtOpen === c.id ? ' open' : ''}" data-cmt="${esc(c.id)}"><span class="cAv">${avHTML(c.author)}</span>${hl ? `<span class="cTx"><span class="cMeta"><b>${esc(c.author?.name || 'Someone')}</b><span class="cTime">${ago(c.at)}</span></span><span class="cBody">${esc(c.text)}</span>${n ? `<span class="cTime">${n} repl${n === 1 ? 'y' : 'ies'}</span>` : ''}</span>` : ''}</div>`;
+    return pinFO(c.x, c.y, html, false);
+  }
+  // The hovered note is drawn last so its open preview sits on top.
   const drawMarks = () => {
-    const z = S.z || 1, placed = [], out = [];
+    const out = [];
     const order = S.notes.map((n, i) => i).sort((a, b) => (S.hlNote === a + 1) - (S.hlNote === b + 1));
-    const dys = {};
-    S.notes.map((n, i) => i).forEach((i) => {
-      const n = S.notes[i], [bx, by] = n.shape === 'pin' || n.shape === 'arrow' ? [n.x, n.y] : [n.x + n.w, n.y];
-      const w = Math.round(12 + tagLabel(n, i, false).length * 6.4), x = bx * z + 7, y0 = by * z - 25;
-      let dy = 0;
-      while (dy > -400 && placed.some((r) => x < r.x + r.w + 2 && x + w + 2 > r.x && y0 + dy < r.y + 20 && y0 + dy + 20 > r.y)) dy -= 22;
-      placed.push({ x, y: y0 + dy, w });
-      dys[i] = dy;
-    });
-    order.forEach((i) => out.push(shapeSVG(S.notes[i], i, false, S.hlNote === i + 1, dys[i])));
+    order.forEach((i) => out.push(shapeSVG(S.notes[i], i, false, S.hlNote === i + 1)));
+    const cs = cmtShown().sort((a, b) => (S.hlCmt === a.id) - (S.hlCmt === b.id));
+    cs.forEach((c) => out.push(commentSVG(c)));
+    if (S.cmtDraft) out.push(pinFO(S.cmtDraft.x, S.cmtDraft.y, `<div xmlns="http://www.w3.org/1999/xhtml" class="cPin cmt draft"><span class="cAv">${avHTML(me())}</span></div>`, false));
     $('marksG').innerHTML = out.join('') + (S.noteDraft ? shapeSVG(S.noteDraft, null, true) : '');
   };
   // Hovering a note's answer lights up its mark and the elements it changes.
   document.addEventListener('mouseover', (e) => {
-    const row = e.target.closest?.('.ntRow');
-    if (row || e.target.closest?.('#notesChip')) { const n = row ? +row.dataset.note : null; if (n !== S.hlNote) { S.hlNote = n; drawMarks(); } return; }
+    const row = e.target.closest?.('.ntRow, .cPin[data-pin]');
+    if (row || e.target.closest?.('#notesChip')) { const n = row ? +(row.dataset.note || row.dataset.pin) : null; if (n !== S.hlNote) { S.hlNote = n; drawMarks(); } return; }
     const g = e.target.closest?.('.ng'), n = g ? +g.dataset.ng : null;
     if (n === (S.hlNote ?? null)) return;
     S.hlNote = n;
@@ -3536,7 +3989,7 @@
     return `<div class="tasks">
       <div class="tkList">${S.notes.map((x, i) => { if (i >= 3 && !S.tasksAll) return ''; const open = S.openTask.includes(i); return `<div class="tk ntRow${open ? ' open' : ''}" data-note="${i + 1}">
         <div class="tkH" data-act2="tkOpen" data-i="${i}" role="button" tabindex="0" aria-expanded="${open}">${x.by === 'tovi' ? avatar(AGENTS[0]) : ico('task', 15)}<b>${x.by === 'tovi' ? `${i + 1} · ${esc(x.title || 'Tovi')}` : `Task ${i + 1}`}</b><span class="tkT">${esc(x.by === 'tovi' ? x.problem || x.text : x.text)}</span><span class="tkC">${ico(open ? 'chev' : 'chevR', 10)}</span><button class="tkX" data-act2="noteDel" data-i="${i}" title="Remove task" aria-label="Remove task ${i + 1}">${ico('x', 12)}</button></div>
-        ${open ? `<div class="tkB">${x.by === 'tovi' ? `<p>${esc(x.problem || '')}</p><label class="tkFix"><span>Tovi will</span><textarea data-tkedit="${i}" rows="3" aria-label="What Tovi will change">${esc(x.text)}</textarea></label>` : `<p>${esc(x.text)}</p>`}${x.atts?.length ? `<div class="uAtt">${x.atts.map((a) => `<img src="${a.thumb}" alt="${esc(a.name)}">`).join('')}</div>` : ''}<span class="note">${{ pin: 'Pinned', box: 'Boxed', circle: 'Circled', arrow: 'Arrow' }[x.shape] || 'Marked'} on the screen</span></div>` : ''}
+        ${open ? `<div class="tkB">${x.by === 'tovi' ? `<p>${esc(x.problem || '')}</p><label class="tkFix"><span>Tovi will</span><textarea data-tkedit="${i}" rows="3" aria-label="What Tovi will change">${esc(x.text)}</textarea></label>` : `<p>${esc(x.text)}</p>`}${x.atts?.length ? `<div class="uAtt">${x.atts.map((a) => `<img src="${a.thumb}" alt="${esc(a.name)}">`).join('')}</div>` : ''}<span class="note">${x.shape === 'el' ? `On ${esc(x.name || 'an element')}` : `${{ pin: 'Pinned', box: 'Boxed', circle: 'Circled', arrow: 'Arrow' }[x.shape] || 'Marked'} on the screen`}</span></div>` : ''}
       </div>`; }).join('')}${S.notes.length > 3 ? `<button class="tkMore" data-act2="tasksAll">${S.tasksAll ? 'Show fewer' : `${S.notes.length - 3} more task${S.notes.length - 3 === 1 ? '' : 's'}`}${ico(S.tasksAll ? 'chev' : 'chevR', 10)}</button>` : ''}</div>
       <div class="tkFoot">${busy ? `<span class="tkN">${avatar(AGENTS[0])}Tovi is on it…</span>` : `<span class="tkN">${n} task${n === 1 ? '' : 's'}</span><button class="ghostBtn" data-act2="notesClear">Discard</button><button class="primary applyBtn" data-act2="notesApply">Apply</button>`}</div>
     </div>`;
@@ -3549,7 +4002,8 @@
   }
   function renderMarks() {
     drawMarks();
-    $('annoCap').hidden = S.tool !== 'annotate';
+    $('annoCap').hidden = S.tool !== 'annotate' && S.tool !== 'comment';
+    renderCmtPop();
     const busy = S.card?.busy && S.card.where === 'notes';
     const chip = $('notesChip');
     chip.hidden = S.mode === 'edit' || !tasksShown() || !!S.noteDraft;
@@ -3557,21 +4011,26 @@
     const pop = $('notePop');
     pop.hidden = !S.noteDraft;
     if (S.noteDraft && W) {
-      const n = S.noteDraft, ow = $('ov').clientWidth, oh = $('ov').clientHeight;
-      let ax = (n.shape === 'arrow' ? n.x2 : n.x + (n.w || 0)) - W.scrollX + 22 / S.z, ay = (n.shape === 'arrow' ? n.y2 : n.y) - W.scrollY - 22 / S.z;
-      // No room to the right of the mark: put the bar under it (or above it near the bottom), so the mark stays visible.
-      if (ax + 392 / S.z > ow) {
-        const left = (n.shape === 'arrow' ? Math.min(n.x, n.x2) : n.x) - W.scrollX, top = (n.shape === 'arrow' ? Math.min(n.y, n.y2) : n.y) - W.scrollY;
-        const bottom = (n.shape === 'arrow' ? Math.max(n.y, n.y2) : n.y + (n.h || 0)) - W.scrollY;
-        ax = left - 16 / S.z;
-        ay = bottom + 120 / S.z < oh ? bottom + 18 / S.z : top - 112 / S.z;
-      }
-      pop.style.transform = `translate(${Math.min(ow - 392 / S.z, Math.max(12, ax))}px,${Math.min(oh - 120 / S.z, Math.max(12, ay))}px) scale(${1 / S.z})`;
       if (!pop.dataset.open) {
         pop.innerHTML = composer('noteIn', { form: 'note', bar: true, sendIcon: 'task', sendLabel: 'Add to tasks', placeholder: 'Ask for changes' });
         pop.dataset.open = '1';
         setTimeout(() => { $('noteIn')?.focus(); syncKC('noteIn'); }, 0);
       }
+      // Like Figma: the comment box sits just right of the pin, its top level with the pin's top. With no room on
+      // the right it flips to the left of the spot. Always kept inside the canvas, even when the canvas is narrow.
+      const z = S.z || 1, ow = $('ov').clientWidth, oh = $('ov').clientHeight;
+      const [px, py] = pinAt(S.noteDraft), sx = px - W.scrollX, sy = py - W.scrollY;
+      const pw = (pop.offsetWidth || 320) / z, ph = (pop.offsetHeight || 96) / z, gap = 8 / z, pin = 32 / z, edge = 8 / z;
+      // Too narrow for either side: it goes under the spot instead (or above, near the bottom), never over the pin.
+      let x = sx + pin + gap, y = sy - pin;
+      if (x + pw + edge > ow) x = sx - pw - gap;
+      if (x < edge) y = sy + ph + gap + edge < oh ? sy + gap : sy - pin - gap - ph;
+      // A note on an element opens right under it (above it when there's no room).
+      const er = elRectOf(S.noteDraft);
+      if (er) { x = er.x - W.scrollX; const below = er.y + er.h - W.scrollY + gap; y = below + ph + edge < oh ? below : er.y - W.scrollY - gap - ph; }
+      x = Math.max(edge, Math.min(ow - pw - edge, x));
+      y = Math.max(edge, Math.min(oh - ph - edge, y));
+      pop.style.transform = `translate(${x}px,${y}px) scale(${1 / z})`;
     } else delete pop.dataset.open;
     const res = $('noteRes');
     const m = S.card && S.card.where === 'notes' && !S.card.busy ? S.card : null;
@@ -3579,6 +4038,70 @@
     if (!res.hidden) { res.innerHTML = cardShell('notes', 'Tovi · notes', m, () => `${kerfHTML(m, S.chat.indexOf(m))}${replyForm('notes')}`); placeCard(res, 'notes'); }
     else placeCard(res, 'notes', true);
   }
+  // The comment card beside its pin, like Figma's: the thread (each message with its author), a reply box, and
+  // resolve / delete in the header. A new comment gets just the box.
+  function renderCmtPop() {
+    const pop = $('cmtPop');
+    if (!pop) return;
+    const c = S.cmtOpen ? S.comments.find((x) => x.id === S.cmtOpen) : null;
+    pop.hidden = S.tool !== 'comment' || !(S.cmtDraft || c) || !W;
+    if (pop.hidden) { delete pop.dataset.k; return; }
+    const form = (kind, ph) => `<form class="cmtForm" data-cmtform="${kind}" autocomplete="off"><span class="cAvS">${avHTML(me())}</span><textarea id="cmtIn" rows="1" placeholder="${ph}" aria-label="${ph}"></textarea><button class="cmtSend" type="submit" disabled aria-label="Post">${ico('up', 14)}</button></form>`;
+    const k = S.cmtDraft ? 'new' : `t:${c.id}:${c.replies.length}:${c.resolved}`;
+    if (pop.dataset.k !== k) {
+      const mine = (a) => (a?.login && a.login === me().login) || a?.name === me().name;
+      pop.innerHTML = S.cmtDraft ? form('new', 'Add a comment') : `<div class="cmtH"><b>Comment</b><span class="sp"></span>
+          <button class="ib" data-cmtact="resolve" title="${c.resolved ? 'Reopen' : 'Resolve'}" aria-label="${c.resolved ? 'Reopen' : 'Resolve'}">${ico(c.resolved ? 'undo' : 'check')}</button>
+          ${mine(c.author) ? `<button class="ib" data-cmtact="delete" title="Delete thread" aria-label="Delete thread">${ico('trash')}</button>` : ''}
+          <button class="ib" data-cmtact="close" title="Close · Esc" aria-label="Close">${ico('x')}</button></div>
+        <div class="cmtList">${[c, ...c.replies].map((m) => `<div class="cmtMsg"><span class="cAvS">${avHTML(m.author)}</span><div class="cmtB"><div class="cmtMeta"><b>${esc(m.author?.name || 'Someone')}</b><span>${ago(m.at)}</span></div><p>${esc(m.text)}</p></div></div>`).join('')}</div>
+        ${form('reply', 'Reply')}`;
+      pop.dataset.k = k;
+      setTimeout(() => $('cmtIn')?.focus(), 0);
+    }
+    // Just right of the pin, its top level with the pin's top; flips left, or under it when the canvas is narrow.
+    const z = S.z || 1, ow = $('ov').clientWidth, oh = $('ov').clientHeight, at = S.cmtDraft || c;
+    const sx = at.x - W.scrollX, sy = at.y - W.scrollY, pw = (pop.offsetWidth || 300) / z, ph = (pop.offsetHeight || 80) / z, gap = 8 / z, pin = 32 / z, edge = 8 / z;
+    let x = sx + pin + gap, y = sy - pin;
+    if (x + pw + edge > ow) x = sx - pw - gap;
+    if (x < edge) y = sy + ph + gap + edge < oh ? sy + gap : sy - pin - gap - ph;
+    x = Math.max(edge, Math.min(ow - pw - edge, x));
+    y = Math.max(edge, Math.min(oh - ph - edge, y));
+    pop.style.transform = `translate(${x}px,${y}px) scale(${1 / z})`;
+  }
+  let cmtT = null;
+  const saveComments = () => { setTimeout(renderTop, 0); clearTimeout(cmtT); cmtT = setTimeout(() => api('/comments', { comments: S.comments }).then((r) => { if (Array.isArray(r?.comments)) S.comments = r.comments; }).catch((e) => toast(e.message, '', true)), 200); };
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  document.addEventListener('input', (e) => { if (e.target.id !== 'cmtIn') return; const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(160, t.scrollHeight) + 'px'; t.form.querySelector('.cmtSend').disabled = !t.value.trim(); });
+  document.addEventListener('keydown', (e) => { if (e.target.id === 'cmtIn' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); } });
+  document.addEventListener('submit', (e) => {
+    const f = e.target.closest?.('[data-cmtform]');
+    if (!f) return;
+    e.preventDefault();
+    const text = f.querySelector('textarea').value.trim();
+    if (!text) return;
+    const m = { id: newId(), author: me(), text, at: Date.now() };
+    if (f.dataset.cmtform === 'new' && S.cmtDraft) {
+      const c = { ...m, x: S.cmtDraft.x, y: S.cmtDraft.y, page: S.path || '/', resolved: false, replies: [] };
+      S.comments.push(c); S.cmtDraft = null; S.cmtOpen = c.id;
+    } else {
+      const c = S.comments.find((x) => x.id === S.cmtOpen);
+      if (!c) return;
+      c.replies.push(m);
+    }
+    saveComments(); renderMarks();
+  });
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest?.('[data-cmtact]');
+    if (!b) return;
+    const c = S.comments.find((x) => x.id === S.cmtOpen), act = b.dataset.cmtact;
+    if (act === 'close' || !c) { S.cmtOpen = null; renderMarks(); return; }
+    if (act === 'resolve') { c.resolved = !c.resolved; if (c.resolved) S.cmtOpen = null; saveComments(); renderMarks(); return; }
+    // Deleting a whole thread can't be undone: the first click asks, the second deletes.
+    if (act === 'delete' && !b.dataset.sure) { b.dataset.sure = '1'; b.classList.add('sure'); b.title = 'Click again to delete this thread'; return; }
+    if (act === 'delete') { const i = S.comments.indexOf(c); S.comments.splice(i, 1); S.cmtOpen = null; saveComments(); renderMarks(); }
+  });
+  api('/comments').then((r) => { S.comments = r.comments || []; renderMarks(); renderTop(); }).catch(() => {});
   function renderAI() {
     renderAsk();
     renderMarks();
@@ -3691,6 +4214,23 @@
   }
   let draw = null;
   const ovPoint = (e) => { const r = $('ov').getBoundingClientRect(); return { x: (e.clientX - r.left) / S.z + W.scrollX, y: (e.clientY - r.top) / S.z + W.scrollY }; };
+  // Comment tool: click a pin to open its thread, anywhere else to start a new comment there.
+  const cmtUnder = (e) => document.elementsFromPoint(e.clientX, e.clientY).map((x) => x.closest?.('.cPin[data-cmt]')).find(Boolean);
+  $('annoCap').addEventListener('pointerdown', (e) => {
+    if (S.tool !== 'comment' || !W) return;
+    e.preventDefault();
+    const pin = cmtUnder(e);
+    if (pin) { S.cmtOpen = pin.dataset.cmt; S.cmtDraft = null; S.hlCmt = null; }
+    else if (S.cmtDraft || S.cmtOpen) { S.cmtDraft = null; S.cmtOpen = null; }
+    else { S.cmtDraft = ovPoint(e); }
+    renderMarks();
+  });
+  $('annoCap').addEventListener('pointermove', (e) => {
+    if (S.tool !== 'comment') return;
+    const pin = cmtUnder(e), id = pin ? pin.dataset.cmt : null;
+    $('annoCap').style.cursor = pin ? 'pointer' : '';
+    if (id !== S.hlCmt) { S.hlCmt = id; drawMarks(); }
+  });
   $('annoCap').addEventListener('pointerdown', (e) => {
     if (S.tool !== 'annotate' || !W) return;
     e.preventDefault();
@@ -3708,7 +4248,12 @@
   $('annoCap').addEventListener('pointerup', () => {
     if (!draw) return;
     const d = S.noteDraft;
-    if (!d || (d.shape !== 'pin' && d.shape !== 'arrow' && d.w < 8 && d.h < 8) || (d.shape === 'arrow' && Math.hypot(d.x2 - d.x, d.y2 - d.y) < 8)) S.noteDraft = { shape: 'pin', x: draw.x, y: draw.y };
+    if (!d || (d.shape !== 'pin' && d.shape !== 'arrow' && d.w < 8 && d.h < 8) || (d.shape === 'arrow' && Math.hypot(d.x2 - d.x, d.y2 - d.y) < 8)) {
+      // A click is about an element: the note attaches to what's under the pointer and follows it as the layout
+      // changes. Only empty space gets a plain pin.
+      const hit = D?.elementsFromPoint(draw.x - W.scrollX, draw.y - W.scrollY).map(pick).find(Boolean);
+      S.noteDraft = hit ? { shape: 'el', locs: [locOfEl(hit)], name: kindOf(hit), x: draw.x, y: draw.y } : { shape: 'pin', x: draw.x, y: draw.y };
+    }
     draw = null;
     renderMarks();
   });
@@ -3717,7 +4262,7 @@
   function addNote() {
     if (!S.noteDraft) return;
     take('noteIn', (v, atts) => {
-      S.notes.push({ ...S.noteDraft, text: v || 'See the attached image.', atts });
+      S.notes.push({ ...S.noteDraft, text: v || 'See the attached image.', atts, at: Date.now() });
       S.noteDraft = null;
       if (S.mode === 'edit' && (S.left !== 'chat' || !S.layersOpen)) { S.left = 'chat'; if (!S.layersOpen) { S.layersOpen = true; renderTop(); setTimeout(applyDevice, 0); } renderLeft(); }
       refreshTasks();
@@ -3727,6 +4272,7 @@
     if ((t === 'interact') !== (S.tool === 'interact')) cue(t === 'interact' ? 'interact' : 'edit');
     S.tool = t;
     S.noteDraft = null;
+    if (t !== 'comment') { S.cmtDraft = S.cmtOpen = null; S.hlCmt = null; }
     S.hintSeen = true;
     if (t !== 'select') { S.hover = null; S.pendingInsert = false; pickHint(false); }
     if (t === 'interact') S.pageSel = false;
@@ -3734,19 +4280,20 @@
     if (t === 'interact' && (S.sel || S.multi.length)) { S.multi = []; select(null); }
     if (t === 'annotate') S.askOpen = false;
     syncTool();
-    renderBar(); renderMarks(); renderAsk(); renderPanel();
+    renderTop(); renderBar(); renderMarks(); renderAsk(); renderPanel();
   }
   // AI buttons use data-act2 so they never collide with the editor's own actions.
   document.addEventListener('click', (e) => {
     const a = e.target.closest('[data-act2]');
     if (a) {
       const act = a.dataset.act2, v = a.dataset.v;
+      if (act === 'ctxOff' || act === 'ctxOn') { S.ctxOff = act === 'ctxOff'; chatCtx(); $('chatIn')?.focus(); return; }
       if (act === 'askHint') runAI(v, visibleTargets(), 'ask');
-      else if (act === 'chatHint') runAI(v, S.sel ? selectionTargets() : visibleTargets(), 'chat');
+      else if (act === 'chatHint') runAI(v, useSel() ? selectionTargets() : visibleTargets(), 'chat');
       else if (act === 'decide') decide(S.chat[+a.dataset.i], v);
       else if (act === 'askPick') askPick(S.chat[+a.dataset.i], +v);
       // Tovi did what you asked; its better option is one click away.
-      else if (act === 'altRun') { const m = S.chat[+a.dataset.i]; if (m?.proposal?.alt && !m.altUsed && !S.card?.busy) { m.altUsed = true; runAI(m.proposal.alt.request, m.targets?.length ? m.targets : S.sel ? selectionTargets() : visibleTargets(), m.where, m.proposal.alt.label, true); } }
+      else if (act === 'altRun') { const m = S.chat[+a.dataset.i]; if (m?.proposal?.alt && !m.altUsed && !S.card?.busy) { m.altUsed = true; runAI(m.proposal.alt.request, m.targets?.length ? m.targets : useSel() ? selectionTargets() : visibleTargets(), m.where, m.proposal.alt.label, true); } }
       else if (act === 'cardMin') { S.cardMin = !S.cardMin; renderAI(); }
       else if (act === 'closeCard') { S.cardMin = false; S.cardPos = {}; if (S.card?.previewing) { S.card.previewing = false; previewTokens(S.card, false); } if (S.card?.status === 'pending') S.card.status = 'discarded'; S.card = null; S.amber = []; renderAI(); }
       else if (act === 'modeMenu') { const r = a.getBoundingClientRect(); modeMenu({ x: r.left, y: r.top - 230 }); }
@@ -3757,7 +4304,7 @@
         const go = () => {
           S.modeOnce = act === 'keepLook' ? 'improve' : v;
           if (act === 'keepLook') runAI('Make the design system match the look I just applied, so it is reusable everywhere: adjust the colour tokens to it and keep type and spacing consistent.', visibleTargets(), m.where, null, true);
-          else runAI(u.text, m.targets?.length ? m.targets : S.sel ? selectionTargets() : visibleTargets(), m.where, u.shown, true);
+          else runAI(u.text, m.targets?.length ? m.targets : useSel() ? selectionTargets() : visibleTargets(), m.where, u.shown, true);
         };
         if ((act === 'keepLook' || v !== 'system') && !S.direction) { S._afterDir = go; openDirection(); } else go();
       }
@@ -3861,6 +4408,7 @@
       else if (act === 'notesClear') { S.notes = []; S.openTask = []; if (S.card?.where === 'notes') S.card = null; S.amber = []; refreshTasks(); }
       else if (act === 'tasksAll') { S.tasksAll = !S.tasksAll; refreshTasks(); }
       else if (act === 'ngMore') { const m = S.chat[+a.dataset.i]; if (m) { m.allRows = !m.allRows; renderAI(); } }
+      else if (act === 'edOpen') { const m = S.chat[+a.dataset.i]; if (m) { m.open ||= {}; m.open[v] = !m.open[v]; renderChat(); } }
       else if (act === 'tkOpen') { const i = +a.dataset.i; S.openTask = S.openTask.includes(i) ? S.openTask.filter((x) => x !== i) : [...S.openTask, i]; refreshTasks(); }
       else if (act === 'ngOpen') { const m = S.chat[+a.dataset.i], n = +a.dataset.n; if (m) { m.openN = (m.openN || []).includes(n) ? m.openN.filter((x) => x !== n) : [...(m.openN || []), n]; renderAI(); } }
       else if (act === 'notesApply') applyNotes();
@@ -3883,6 +4431,7 @@
     if (ok) S.multi = [];
   }
   async function deleteSelected() {
+    if (S.sel?.page) return;
     if (!S.multi.length) return structure({ type: 'delete' });
     const edits = [{ loc: structLoc(), structure: { type: 'delete' } }, ...S.multi.map((m) => ({ loc: locOf(m), structure: { type: 'delete' } }))];
     const r = await api('/ai/apply', { edits }).catch((e) => ({ error: e.message }));
@@ -3893,9 +4442,10 @@
     afterEdit(); renderPanel();
   }
   async function structure(op, { keepSel } = {}) {
+    if (S.sel?.page) { toast('That’s the whole page. Select something inside it first.', '', true); return false; }
     const loc = structLoc();
     if (!loc) { toast('Select an element first.', '', true); return false; }
-    const before = D?.querySelector('vite-error-overlay');
+    const before = pageBroken();
     try {
       const r = await api('/structure', { loc, op, name: S.sel ? dName(S.sel.el) : null });
       if (!r.changed) return false;
@@ -3907,15 +4457,30 @@
       return true;
     } catch (e) { toast(e.message, '', true); return false; }
   }
+  // Is the app showing its framework's error screen? Vite: <vite-error-overlay>. Next.js 13–16: an error dialog
+  // inside <nextjs-portal>, or (15+) its dev badge flagged data-error="true".
+  function pageBroken() {
+    if (!D) return false;
+    if (D.querySelector('vite-error-overlay')) return true;
+    for (const p of D.querySelectorAll('nextjs-portal')) {
+      const r = p.shadowRoot;
+      if (r && (r.querySelector('[data-nextjs-dialog],[data-nextjs-dialog-overlay]') || r.querySelector('[data-next-badge][data-error="true"]'))) return true;
+    }
+    return false;
+  }
   // If a change makes the page fail to build, undo it straight away.
   function guard(hadError) {
     if (hadError) return;
     setTimeout(async () => {
-      if (!D?.querySelector('vite-error-overlay')) return;
+      if (!pageBroken()) return;
       await api('/undo', {}).catch(() => {});
       toast('That change broke the page, so Tovi undid it.', '', true);
       afterEdit();
-      setTimeout(() => D?.querySelector('vite-error-overlay')?.remove(), 1500);
+      setTimeout(() => {
+        D?.querySelector('vite-error-overlay')?.remove();
+        // Next.js keeps its error page up after a server error even once the code is fixed: reload it.
+        if (pageBroken()) try { frame.contentWindow.location.reload(); } catch {}
+      }, 1500);
     }, 1500);
   }
   function actionsHTML() {
@@ -4365,17 +4930,21 @@
     const hasPad = (+val('padX') || 0) > 0 || (+val('padY') || 0) > 0, hasMargin = ['mX', 'mT', 'mB'].some((k) => (+val(k) || 0) !== 0);
     // Margin: always Horizontal | Top | Bottom in one row. Left and right are almost always equal; top and bottom
     // usually aren't (space above a heading, none below), so there is no combined Vertical and no hidden mode.
-    const marginSec = () => sec('Margin', hasMargin || shown('margin') ? `<div class="r3 lab">${lf('Horizontal', nf('mX', 'marH', 'Horizontal margin'))}${lf('Top', nf('mT', 'marT', 'Top margin'))}${lf('Bottom', nf('mB', 'marB', 'Bottom margin'))}</div>` : '', hasMargin || shown('margin') ? '' : hb('reveal', 'plus', 'Add margin', 'margin'));
+    const marginShown = hasMargin || shown('margin'), padShown = hasPad || shown('pad');
+    const marginBody = () => (marginShown ? `<span class="subT">Margin</span><div class="r3 lab">${lf('Horizontal', nf('mX', 'marH', 'Horizontal margin'))}${lf('Top', nf('mT', 'marT', 'Top margin'))}${lf('Bottom', nf('mB', 'marB', 'Bottom margin'))}</div>` : '');
+    // One + in the section header adds what isn't there yet (padding, margin), so empty groups don't take a row each.
+    const addBtn = (opts) => (opts.length ? `<button class="ib sm" data-act="layAdd" data-v="${opts.join(',')}" title="Add ${opts.map((o) => (o === 'pad' ? 'padding' : 'margin')).join(' or ')}" aria-label="Add ${opts.map((o) => (o === 'pad' ? 'padding' : 'margin')).join(' or ')}">${ico('plus')}</button>` : '');
     // Like Figma: one field per axis, "W 468" with Fixed / Hug / Fill inside it. Typing a number makes it fixed.
     const MODES = [['fixed', 'Fixed'], ['hug', 'Hug'], ['fill', 'Fill'], ['auto', 'Auto']];
     const sizeField = (axis) => {
       const mode = sizeMode(axis), r = el.getBoundingClientRect(), px = Math.round(axis === 'w' ? r.width : r.height), nm = axis === 'w' ? 'Width' : 'Height';
       return `<div class="inp szf${info()?.sized?.includes(axis) ? ' sized' : ''}" title="${nm}"><span class="ic" data-scrub="${axis}"><b class="tg">${axis.toUpperCase()}</b></span><input type="text" inputmode="decimal" data-prop="${axis}" value="${px}" aria-label="${nm}"><label class="szm" title="${nm}: ${MODES.find(([v]) => v === mode)[1]}"><span>${mode === 'fixed' ? '' : MODES.find(([v]) => v === mode)[1]}</span>${ico('chev', 10)}<select data-size="${axis}" aria-label="${nm} sizing">${MODES.map(([v, n]) => `<option value="${v}"${mode === v ? ' selected' : ''}>${n === 'Auto' ? 'Auto (as coded)' : n === 'Hug' ? 'Hug contents' : n === 'Fill' ? 'Fill container' : 'Fixed'}</option>`).join('')}</select></label></div>`;
     };
-    const sizeSec = () => sec('Size', `<div class="r2">${sizeField('w')}${sizeField('h')}</div>`);
+    const sizeBody = () => `<span class="subT first">Size</span><div class="r2">${sizeField('w')}${sizeField('h')}</div>`;
     if (!isContainer(el)) {
-      if (!isMedia(el)) h += sec('Padding', hasPad || shown('pad') ? `<div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>` : '', hasPad || shown('pad') ? '' : hb('reveal', 'plus', 'Add padding', 'pad'));
-      return h + sizeSec() + marginSec();
+      const media = isMedia(el);
+      const padBody = !media && padShown ? `<span class="subT">Padding</span><div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>` : '';
+      return h + sec('Layout', sizeBody() + padBody + marginBody(), addBtn([...(!media && !padShown ? ['pad'] : []), ...(!marginShown ? ['margin'] : [])]));
     }
     // Alignment matrix like Figma's: 3×3, mapped to justify/items by direction.
     const pos = ['start', 'center', 'end'];
@@ -4390,15 +4959,13 @@
     const gc = cs(el);
     if (/grid/.test(gc.display)) {
       h += sec('Layout', `<div class="r2">${lf('Columns', nf('cols', 'grid', 'Grid columns'))}${lf('Gap', nf('gap', 'gap', 'Gap'))}</div>
-        <div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>`);
-      h += sizeSec() + marginSec();
+        <span class="subT">Padding</span><div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>${sizeBody()}${marginBody()}`, addBtn(marginShown ? [] : ['margin']));
       return h;
     }
-    h += sec('Auto layout', `<div class="r2"><div class="ibs">${[['none', 'Off'], ['col', '↓'], ['row', '→']].map(([v, n]) => `<button class="ib${L.dir === v ? ' on' : ''}" data-act="set" data-p="layout" data-v="${v}" title="${v === 'none' ? 'No auto layout' : v === 'col' ? 'Vertical' : 'Horizontal'}">${n}</button>`).join('')}</div>${auto ? `<div class="ibs txt"><button class="ib${L.wrap ? ' on' : ''}" data-act="set" data-p="wrap" data-v="${L.wrap ? 'nowrap' : 'wrap'}" title="Wrap onto new lines">Wrap</button></div>` : '<span></span>'}</div>
+    h += sec('Layout', `<div class="r2"><div class="ibs">${[['none', 'Off'], ['col', '↓'], ['row', '→']].map(([v, n]) => `<button class="ib${L.dir === v ? ' on' : ''}" data-act="set" data-p="layout" data-v="${v}" title="${v === 'none' ? 'No auto layout' : v === 'col' ? 'Vertical' : 'Horizontal'}">${n}</button>`).join('')}</div>${auto ? `<div class="ibs txt"><button class="ib${L.wrap ? ' on' : ''}" data-act="set" data-p="wrap" data-v="${L.wrap ? 'nowrap' : 'wrap'}" title="Wrap onto new lines">Wrap</button></div>` : '<span></span>'}</div>
       ${auto ? `<div class="r2c" style="grid-template-columns:76px minmax(0,1fr)"><div class="m9">${[0, 1, 2].map((r) => [0, 1, 2].map((c) => cell(r, c)).join('')).join('')}</div>
         <div style="display:flex;flex-direction:column;gap:8px">${lf('Gap', nf('gap', 'gap', 'Gap'))}<div class="ibs txt"><button class="ib${L.justify === 'between' ? ' on' : ''}" data-act="set" data-p="justify" data-v="${L.justify === 'between' ? 'start' : 'between'}" title="Space items out evenly">Space between</button></div></div></div>` : ''}
-      <div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>`);
-    h += sizeSec() + marginSec();
+      <span class="subT">Padding</span><div class="r2">${lf('Horizontal', nf('padX', 'padH', 'Horizontal padding'))}${lf('Vertical', nf('padY', 'padV', 'Vertical padding'))}</div>${sizeBody()}${marginBody()}`, addBtn(marginShown ? [] : ['margin']));
     return h;
   }
   document.addEventListener('click', (e) => {
@@ -4533,7 +5100,7 @@
     const go = () => setTimeout(() => { if (!S.diagnosing) { toast('Tovi is checking your product for design issues…'); runDiagnoseProduct(); } }, 2500);
     if (frame.contentDocument?.readyState === 'complete' && frame.contentWindow?.location.href !== 'about:blank') go(); else frame.addEventListener('load', go, { once: true });
   }
-  api('/project').then((p) => { S.project = p; renderTop(); }).catch(() => {});
+  api('/project').then((p) => { S.project = p; renderTop(); if (p.historyProblem) toast(p.historyProblem, '', true); }).catch(() => {});
   api('/changes').then((c) => { S.count = c.length; renderBar(); }).catch(() => {});
   api('/chat').then((c) => { S.chat = (c.messages || []).map((m) => (m.role === 'kerf' && m.status === 'pending' ? { ...m, status: 'discarded' } : m)); S.notes = c.notes || []; renderAI(); }).catch(() => {});
 

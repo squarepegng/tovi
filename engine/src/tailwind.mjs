@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
+import { tailwindMajor, theme4ToConfig } from './tailwind4.mjs';
 
 function toPx(v) {
   if (Array.isArray(v)) v = v[0];
@@ -72,6 +73,8 @@ export function buildTheme(t) {
 
 // Resolve the app's own tailwind.config with the app's own tailwindcss.
 export async function loadTheme(webRoot) {
+  // Tailwind v4: the theme lives in CSS (@theme), read by tailwind4.mjs.
+  if (tailwindMajor(webRoot) >= 4) return { ...buildTheme(theme4ToConfig(webRoot)), version: 4 };
   const req = createRequire(path.join(webRoot, 'package.json'));
   const resolveConfig = req('tailwindcss/resolveConfig');
   const file = ['tailwind.config.js', 'tailwind.config.mjs', 'tailwind.config.cjs', 'tailwind.config.ts', 'tailwind.config.mts', 'tailwind.config.cts']

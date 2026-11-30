@@ -1,6 +1,7 @@
 // Tovi's AI: a designer's request plus the code behind the elements they point at
 // goes to Claude, which answers with the same property edits the panel makes.
 // Nothing is written here; the editor shows the proposal and applies it on approval.
+import { SLOP_GUIDE } from './slop.mjs';
 import { designName } from './labels.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +13,8 @@ import { KerfError } from './edit.mjs';
 import { checkProp } from './props.mjs';
 import { checkSnippet } from './structure.mjs';
 
-const ENV = path.join(path.dirname(fileURLToPath(import.meta.url)), '../.env');
+import { envKey as envValue } from './env.mjs';
+import { recordUsage } from './usage.mjs';
 
 export const PROPS = ['hide', 'clip', 'case', 'decor', 'cols', 'bg', 'color', 'borderC', 'fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'align', 'radius', 'rTL', 'rTR', 'rBR', 'rBL', 'padX', 'padY', 'gap', 'borderW', 'opacity', 'shadow', 'mT', 'mB', 'fontFamily', 'fit', 'gradient', 'clipText', 'mX', 'mY', 'w', 'h', 'layout', 'alignItems', 'justify', 'wrap'];
 const NUMERIC = new Set(['fontSize', 'fontWeight', 'lineHeight', 'letterSpacing', 'radius', 'rTL', 'rTR', 'rBR', 'rBL', 'padX', 'padY', 'gap', 'borderW', 'opacity']);
@@ -33,14 +35,6 @@ export const MODELS = [
   { provider: 'gemini', id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' },
   { provider: 'gemini', id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
 ];
-function envValue(name) {
-  try {
-    const m = fs.readFileSync(ENV, 'utf8').match(new RegExp(`^${name}=(\\S+)`, 'm'));
-    return m ? m[1] : null;
-  } catch {
-    return null;
-  }
-}
 // The models a saved key can use, asked from the provider itself (free), so new models appear on their own.
 // Kept for 10 minutes. Without a key, or if the provider can't be reached, the short list above is used.
 const modelCache = new Map();
@@ -77,6 +71,25 @@ export async function listModels(provider) {
   modelCache.set(provider, { key, at: Date.now(), value });
   return value;
 }
+// Asks the provider whether a key works before it's saved, with a free call (listing models; no AI is run).
+// ok: true (works), false (the provider rejected it; `error` says so plainly), null (couldn't reach the provider).
+export async function checkKey(provider, key) {
+  const label = PROVIDERS[provider]?.label || 'The provider';
+  let r;
+  try {
+    if (provider === 'openai') r = await fetch('https://api.openai.com/v1/models', { headers: { authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(10000) });
+    else if (provider === 'gemini') r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(10000) });
+    else if (provider === 'anthropic') r = await fetch('https://api.anthropic.com/v1/models?limit=1', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' }, signal: AbortSignal.timeout(10000) });
+    else return { ok: null };
+  } catch { return { ok: null }; }
+  if (r.ok) return { ok: true };
+  if ([400, 401, 403].includes(r.status)) {
+    const where = { openai: 'platform.openai.com/api-keys', gemini: 'aistudio.google.com/apikey', anthropic: 'console.anthropic.com' }[provider];
+    return { ok: false, error: `${label} says this key isn’t valid. Copy the whole key again from ${where} and paste it here.` };
+  }
+  return { ok: null };
+}
+
 export function aiConfig() {
   const provider = PROVIDERS[envValue('AI_PROVIDER')] ? envValue('AI_PROVIDER') : 'anthropic';
   const model = envValue('AI_MODEL') || PROVIDERS[provider].model;
@@ -85,7 +98,6 @@ export function aiConfig() {
 
 const Proposal = z.object({
   scope: z.enum(['done', 'partial', 'not_yet', 'needs_developer']).describe('done: edits cover the request. partial: edits cover part of it and the rest needs something Tovi cannot change yet. not_yet: it is a visual change but nothing in the toolset can do it yet. needs_developer: it changes behavior, data, logic or backend.'),
-  message: z.string().describe('One or two plain sentences to the designer: what you changed and how far it reaches, or why it needs a developer'),
   suggest: z.object({
     mode: z.enum(['improve', 'explore']),
     why: z.string().describe('One short plain sentence, e.g. "Your palette and spacing are what make this feel generic."'),
@@ -130,6 +142,8 @@ const Proposal = z.object({
       why: z.string().describe('A few words, e.g. "warmer, more premium card"'),
     }),
   ),
+  // Written after the edits, so the summary is drawn from what was really returned.
+  message: z.string().describe('Written last, from the edits above: one or two plain sentences to the designer describing only those edits and how far they reach (or why it needs a developer). Anything still waiting on the designer, like choosing a photo, is named as still to do, never as done'),
 });
 
 const SYSTEM = `You are the design assistant inside Tovi, a Figma-style editor that changes a team's real React + Tailwind code.
@@ -209,15 +223,16 @@ How to work:
 - To arrange some siblings differently from the rest (e.g. put an input and a button side by side while the label stays above), group them: action group on the first one, with group.with listing the others and group.className for the new frame's layout. Then set Fill width on the child that should take the remaining space. Ungroup removes a plain wrapper and keeps its children.
 - New elements must fit the design: reuse the project's components where one fits, and use the project's tokens and scales in their classes.
 - Layout works like Figma auto layout: layout row/col/none (direction), alignItems start/center/end/stretch, justify start/center/end/between, wrap wrap/nowrap, gap, padX/padY, margins mX (left and right), mT (top), mB (bottom) (px or auto), and width/height w/h as hug, fill or a px size.
-- To put a new picture in an image (a photo, a drawing, "an illustration of…", "a picture of…"), use action image with image.src "photo: <4 to 12 words of what it shows>" for real photographs, or "illustration: <…>" for drawn or flat art. Tovi shows the designer options to pick from. Never say you can't create images.
+- To put a new picture in an image (a photo, a drawing, "an illustration of…", "a picture of…"), use action image with image.src "photo: <4 to 12 words of what it shows>" for real photographs, or "illustration: <…>" for drawn or flat art. Tovi finds the best match and puts it in. Never say you can't create images.
 - action token changes a design-system colour everywhere it's used: token.name from the token list, token.value #RRGGBB, token.theme light, dark or both.
 - action code is the last resort for visual changes no other action can make (classes computed in an unusual way, inline styles): code.file is the file shown for that element or its style sources, code.find an exact snippet of code you were shown that occurs once, code.replace the new text. Keep it minimal and visual only: never change logic, data, handlers or imports. Keep the original formatting exactly: the same line breaks and indentation, one element per line as before; never squash several lines into one. Prefer several small code edits over one large one.
 - Always do what you can. If part of a request needs something not in your toolset yet (free positioning, animation, hover states, new pages), make the edits that get closest, set scope to partial, and say in one short sentence what you could not do yet. Never refuse a visual request outright when some of it is possible.
 - Prefer doing over asking. Ask (make the message your one short question, end it with a last line "Choose: <option> | <option> | <option>" of 2 or 3 clearly different directions, and return no edits) only when a request is so open that good designers would go clearly different ways and nothing earlier in the conversation narrows it, . Never ask about a numbered note, a check of your own work, or an answer to a question you already asked.
 - needs_developer is only for requests that change behavior, data, logic, payments or accounts. Visual changes are never developer work, even when Tovi cannot make them yet; use not_yet for those.
 - This can be a conversation: earlier turns are included. Read follow-ups ("smaller", "undo that", "try again but warmer") against what you proposed before and whether it was applied.
+- A redesign or "a different style" must look clearly different at a glance: change the palette (light vs dark, or a new accent), the type and the shapes, not just near-identical values. Don't repeat a look you proposed earlier in this conversation unless asked.
 - Never say whether anything changed ("Nothing changed yet", "I haven't changed anything", "No edits"): Tovi shows that itself, next to your reply. When the designer is only asking a question, just answer it.
-- The message must describe only the edits you actually return. Write it for a designer, not a developer: plain words, no class names.`;
+- The message must describe only the edits you actually return, and is written after them. Never claim a colour, palette or theme change without a token edit in the list. For a new picture (image with "photo:" or "illustration:"), Tovi finds the best match for your description and puts it in, so describe what the picture shows, not where it came from. Write it for a designer, not a developer: plain words, no class names.`;
 
 function themeSummary(theme) {
   const tokens = Object.keys(theme.colors).filter((k) => !/-(50|[1-9]00|950)$/.test(k) && !['inherit', 'current'].includes(k));
@@ -355,7 +370,7 @@ function relax(node) {
   for (const v of Object.values(node)) relax(v);
   return node;
 }
-const PROPOSAL_SCHEMA = () => { const { $schema, ...rest } = z.toJSONSchema(Proposal, { io: 'input' }); return relax(rest); };
+export const PROPOSAL_SCHEMA = () => { const { $schema, ...rest } = z.toJSONSchema(Proposal, { io: 'input' }); return relax(rest); };
 const EDIT_NULLS = ['note', 'text', 'target', 'token', 'code', 'moveDir', 'swapTo', 'insertPosition', 'insertJsx', 'group', 'image'];
 async function askOther(provider, model, key, { systemText, history8, lastContent, light, schema = PROPOSAL_SCHEMA(), parse = parseProposal }) {
   const text = (b) => b.type === 'text' ? b.text : null;
@@ -426,6 +441,15 @@ function parseProposal(raw) {
   return r.data;
 }
 
+// The reply must never claim more than reached the screen: say so when some planned changes were dropped.
+export function honestMessage(message, edits, planned) {
+  let msg = String(message || '').trim();
+  const lost = Math.max(0, planned - edits.length);
+  if (lost && edits.length) msg += `\n\n${lost === 1 ? 'One change I described couldn’t be made' : `${lost} of the changes I described couldn’t be made`}, so ${lost === 1 ? 'it isn’t' : 'they aren’t'} on your screen.`;
+  else if (lost) msg += '\n\nNone of the changes I described could be made, so nothing on your screen has changed.';
+  return msg;
+}
+
 export async function propose({ request, targets, history = [], images = [], tokens = [], webRoot = null, screen = null, focus = null, light = false, fast = false, context = null, mode = 'system', direction = null }, theme, library) {
   const { provider, model, key } = aiConfig();
   if (!key) throw new KerfError(`Add your ${PROVIDERS[provider].label} key in Tovi’s Settings to use AI.`);
@@ -456,7 +480,7 @@ export async function propose({ request, targets, history = [], images = [], tok
   // A sharp close-up of the selection, so spacing, type and alignment can be judged in detail.
   const close = focus && typeof focus.data === 'string' && focus.data.length < 7e6 && /^image\/(jpeg|png)$/.test(focus.media_type) ? focus : null;
   const m = MODES[mode] ? mode : 'system';
-  const dir = direction && (direction.preset || direction.text) ? `Design direction for this project: ${[PRESETS[direction.preset], direction.text].filter(Boolean).join(' ')}${m === 'system' ? ' (keep within the design system).' : ''}` : '';
+  const dir = direction && (direction.preset || direction.text) ? `Design direction for this project: ${[PRESETS[direction.preset], direction.text].filter(Boolean).join(' ')}${m === 'system' ? ' (keep within the design system).' : ''} The designer’s message always wins over this direction: if they ask for a different style or say they don’t like the current look, the screen probably already follows this direction, so move clearly away from it and end the message by suggesting they change the saved design direction.` : '';
   const refs = m !== 'system' && direction?.refs?.length ? direction.refs.slice(0, 3) : [];
   // For a selection (not the whole screen), show the source of its file(s) so the AI understands the structure and
   // can write precise code edits: up to two files, trimmed if very long.
@@ -479,7 +503,7 @@ export async function propose({ request, targets, history = [], images = [], tok
     ...imgs.flatMap((im, n) => [{ type: 'text', text: `Attachment ${n + 1}: ${String(im.name || 'image').slice(0, 80)}` }, { type: 'image', source: { type: 'base64', media_type: im.media_type, data: im.data } }]),
     { type: 'text', text: lastText },
   ];
-  const systemText = `${SYSTEM}\n\nThis project's design system:\n${themeSummary(theme)}\n${tokens.length ? `Colour tokens you can change with action token (light / dark values): ${tokens.map((t) => `${t.name} ${t.values.map((v) => `${v.theme} ${v.hex}`).join(' / ')}`).join('; ')}\n` : ''}${libSummary(library)}`;
+  const systemText = `${SYSTEM}\n\n${SLOP_GUIDE}\n\nThis project's design system:\n${themeSummary(theme)}\n${tokens.length ? `Colour tokens you can change with action token (light / dark values): ${tokens.map((t) => `${t.name} ${t.values.map((v) => `${v.theme} ${v.hex}`).join(' / ')}`).join('; ')}\n` : ''}${libSummary(library)}`;
   const history8 = history.slice(light ? -2 : -8).map((h) => ({ role: h.role === 'assistant' ? 'assistant' : 'user', content: String(h.text).slice(0, 2000) }));
   let p, usedModel, usage;
   if (provider === 'anthropic') {
@@ -515,6 +539,7 @@ export async function propose({ request, targets, history = [], images = [], tok
   } else {
     ({ p, usedModel, usage } = await askOther(provider, model, key, { systemText, history8, lastContent, light: light || fast }));
   }
+  recordUsage({ kind: 'chat', provider, model: usedModel || model, usage });
 
   const edits = [];
   const known = (nm) => !!library.findIcon(nm) || library.componentList().has(nm);
@@ -604,12 +629,13 @@ export async function propose({ request, targets, history = [], images = [], tok
     p.alt = ti ? { label: ti[1], request: ti[2] } : null;
     p.ask = ch ? { question: lines.slice(0, -1).join('\n').trim(), options: ch[1].split('|').map((o) => o.trim()).filter(Boolean) } : null;
     if (ti || ch) p.message = lines.slice(0, -1).join('\n').trim(); }
+  if (!p.ask) p.message = honestMessage(p.message, edits, (p.edits || []).length);
   return { scope: p.scope, message: p.message, mode: m, suggest: m === 'system' && p.suggest ? { mode: p.suggest.mode, why: p.suggest.why } : null, notes: notes?.length ? notes : null, alt: edits.length && p.alt?.label && p.alt?.request ? { label: String(p.alt.label).slice(0, 80), request: String(p.alt.request).slice(0, 400) } : null, ask: !edits.length && p.ask?.question && p.ask.options?.length >= 2 ? { question: String(p.ask.question).slice(0, 200), options: p.ask.options.slice(0, 3).map((o) => String(o).slice(0, 80)) } : null, edits, model: usedModel, usage: { input: usage.input || 0, output: usage.output || 0, cacheRead: usage.cacheRead || 0, cacheWrite: usage.cacheWrite || 0 } };
 }
 
 
 /* ---------- Diagnose: a design review of a screen, as notes pinned to the elements ---------- */
-const Diagnosis = z.object({
+export const Diagnosis = z.object({
   summary: z.string().describe('One plain sentence on the overall state of what was reviewed'),
   findings: z.array(z.object({
     title: z.string().describe('2 to 5 words naming the issue, e.g. "Mixed greys in body text"'),
@@ -634,8 +660,9 @@ Look at the screenshot, the close-up if given, and the element list (each elemen
 - Controls: buttons and links too small to tap (under about 40px), primary action not clearly primary.
 - Clutter: nested frames, borders plus shadows plus fills on the same box, decoration that adds noise.
 - App UI parts: buttons, inputs, menus, tabs, chips or table rows of the same kind with different heights, radii or paddings; inner radii that don't sit inside their outer corners; heavy shadows on menus or cards; tables with vertical lines or crowded rows; numbers not right-aligned in tables.
-- Generic template look: sparkle or emoji icons, gradient text, purple or pink "AI" gradients, glows and coloured shadows, glass blur cards, a tracked ALL-CAPS label over every heading, marketing filler words. Name it plainly and fix it toward something quieter.
+- Generic template look (AI slop): go through every group in the slop guide below (surfaces and colour, type, icons, spacing, copy, components, heroes, visuals, motion) and its checklist, including the template check. Name each sign plainly, with where it lives, and give the guide's fix in this project's tokens. Copy signs are reported; their text is rewritten only when the designer asks.
 Rules:
+- severity follows the craft standards' review method: high = P0 or P1, medium = P2, low = P3.
 - Report at most 8 findings, most important first. Fewer is better than weak ones: only real problems you can see in the screenshot or the classes. Never invent; if the screen is in good shape, say so with few or no findings.
 - One finding per issue: when the same problem repeats (three cards, five greys), make it one finding listing every element id it covers.
 - locs must be ids from the element list, pointing at the exact elements to change.
@@ -655,7 +682,7 @@ export async function diagnose({ targets, screen = null, focus = null, context =
     ...(close ? [{ type: 'text', text: 'Close-up of the selection at twice the size:' }, { type: 'image', source: { type: 'base64', media_type: close.media_type, data: close.data } }] : []),
     { type: 'text', text },
   ];
-  const systemText = `${DIAGNOSE}\n\nThis project's design system:\n${themeSummary(theme)}`;
+  const systemText = `${DIAGNOSE}\n\n${SLOP_GUIDE}\n\nThis project's design system:\n${themeSummary(theme)}`;
   let d;
   if (provider === 'anthropic') {
     const client = new Anthropic({ apiKey: key });
@@ -667,12 +694,15 @@ export async function diagnose({ targets, screen = null, focus = null, context =
       if (e instanceof Anthropic.APIError) { console.error('Tovi AI error:', e.status, e.message); throw new KerfError(`Claude couldn’t answer (${e.status}). Try again.`); }
       throw e;
     }
+    recordUsage({ kind: 'diagnose', provider, model: res.model || model, usage: { input: res.usage?.input_tokens, output: res.usage?.output_tokens, cacheRead: res.usage?.cache_read_input_tokens, cacheWrite: res.usage?.cache_creation_input_tokens } });
     d = res.parsed_output;
     if (!d) throw new KerfError('The review couldn’t be read. Try again.');
   } else {
     const parse = (raw) => { let o; try { o = JSON.parse(String(raw || '').replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { throw new KerfError('The review couldn’t be read. Try again.'); } (o?.findings || []).forEach((f) => { if (f && f.quick === undefined) f.quick = null; }); const r = Diagnosis.safeParse(o); if (!r.success) throw new KerfError('The review couldn’t be read. Try again.'); return r.data; };
     const { $schema, ...schema } = z.toJSONSchema(Diagnosis, { io: 'input' });
-    ({ p: d } = await askOther(provider, model, key, { systemText, history8: [], lastContent, schema, parse }));
+    let u, um;
+    ({ p: d, usage: u, usedModel: um } = await askOther(provider, model, key, { systemText, history8: [], lastContent, schema, parse }));
+    recordUsage({ kind: 'diagnose', provider, model: um || model, usage: u });
   }
   // Keep only findings that point at elements we were given; most important first.
   const ids = new Set(targets.map((t) => t.loc));

@@ -9,7 +9,9 @@ import { findCvas, cvaIn, cvaTargets } from './cva.mjs';
 import { propsInfo, applyProps, isIconEl } from './props.mjs';
 import { structureEdit } from './structure.mjs';
 import { summaryLabels } from './labels.mjs';
-import { classSources, activeLit, sourceLabel, describeSources } from './sources.mjs';
+import { classSources, activeLit, sourceLabel, describeSources, cssFiles } from './sources.mjs';
+import { insideApp, PROTECTED } from './paths.mjs';
+export { insideApp, PROTECTED };
 
 export class KerfError extends Error {}
 
@@ -20,8 +22,7 @@ export function parseLoc(loc, webRoot) {
   const m = String(loc).match(/^(.+):(\d+):(\d+)$/);
   if (!m) throw new KerfError(`Bad location: ${loc}`);
   const file = path.resolve(webRoot, m[1]);
-  const inside = file.startsWith(path.resolve(webRoot) + path.sep) && !/[\\/](node_modules|\.next|\.git|dist|build|out)[\\/]/.test(file.slice(path.resolve(webRoot).length));
-  if (!inside || !/\.[jt]sx$/.test(file)) throw new KerfError('Tovi only edits your app’s own .jsx and .tsx files.');
+  if (!insideApp(file, webRoot) || !/\.[jt]sx$/.test(file)) throw new KerfError('Tovi only edits your app’s own .jsx and .tsx files.');
   return { rel: m[1], file, line: +m[2], col: +m[3] };
 }
 
@@ -449,6 +450,31 @@ export function editElement(code, line, col, { ops = [], text, props = [], cva, 
 }
 
 // File-level wrapper with an undo history, used by the dev server.
+// The page itself (nothing selected in the editor): its own styles, written where the project keeps them —
+// a `body { @apply … }` rule in the app's CSS, or `<body class="…">` in index.html.
+export const PAGE_LOC = 'page:body';
+export function pageSource(webRoot) {
+  for (const file of cssFiles(webRoot)) {
+    const code = fs.readFileSync(file, 'utf8');
+    const re = /(^|[\s,}])body\s*\{([^{}]*)\}/g;
+    let m;
+    while ((m = re.exec(code))) {
+      const body = m[2], bodyStart = m.index + m[0].length - 1 - body.length;
+      const a = body.match(/@apply\s+([^;]+);/);
+      if (!a) continue;
+      const start = bodyStart + a.index + a[0].indexOf(a[1]);
+      return { file, start, end: start + a[1].length, value: a[1] };
+    }
+  }
+  const html = path.join(webRoot, 'index.html');
+  if (fs.existsSync(html)) {
+    const code = fs.readFileSync(html, 'utf8');
+    const m = code.match(/<body\b[^>]*?\bclass="([^"]*)"/);
+    if (m) { const start = m.index + m[0].length - 1 - m[1].length; return { file: html, start, end: start + m[1].length, value: m[1] }; }
+  }
+  return null;
+}
+
 export function createEditor(webRoot, getTheme, library) {
   const history = [];
   // The app page the designer is on (sent with each request), so each edit knows which screen it changed.
@@ -480,10 +506,26 @@ export function createEditor(webRoot, getTheme, library) {
       return { ...record(file, rel, before, code, loc, { structure: op, source, name }, summary), moved: (moved || []).map(([a, b]) => [`${rel}:${a}`, `${rel}:${b}`]), shift: shift ? { file: rel, ...shift } : null };
     },
     describe(loc, dom) {
+      if (loc === PAGE_LOC) {
+        const src = pageSource(webRoot);
+        const classes = src ? split(src.value) : [];
+        return { tag: 'body', file: src ? path.relative(webRoot, src.file).split(path.sep).join('/') : null, classes, classKind: src ? 'page' : 'dynamic', classReason: src ? null : 'Tovi couldn’t find where this page’s styles are set. Ask a developer to add a body rule with @apply in your CSS.', text: { editable: false, reason: '' }, props: [], sized: sizedProps(classes, getTheme()) };
+      }
       const { rel, file, line, col } = parseLoc(loc, webRoot);
       return { file: rel, line, ...describe(fs.readFileSync(file, 'utf8'), line, col, { file, webRoot, dom, theme: getTheme() }) };
     },
     edit(loc, change) {
+      if (loc === PAGE_LOC) {
+        const src = pageSource(webRoot);
+        if (!src) throw new KerfError('Tovi couldn’t find where this page’s styles are set. Ask a developer to add a body rule with @apply in your CSS.');
+        const before = fs.readFileSync(src.file, 'utf8');
+        const r = applyOps(split(src.value), change.ops || [], getTheme());
+        const after = before.slice(0, src.start) + r.classes.join(' ') + before.slice(src.end);
+        const rel = path.relative(webRoot, src.file).split(path.sep).join('/');
+        const summary = { added: r.added, removed: r.removed, changes: r.changes, offScale: r.added.filter(isOffScale), text: null, props: [] };
+        if (after === before) return { file: rel, changed: false, summary };
+        return record(src.file, rel, before, after, loc, { ...change, name: change.name || 'Page' }, summary);
+      }
       const { rel, file, line, col } = parseLoc(loc, webRoot);
       const before = fs.readFileSync(file, 'utf8');
       // Styles that live in a table, constant, branch or CSS class are changed where they live.
@@ -511,7 +553,8 @@ export function createEditor(webRoot, getTheme, library) {
     // A small code change Claude wrote, for styles no tool can reach. Exactly one match, and it must still parse.
     code(relFile, find, replace, change = {}) {
       const file = path.resolve(webRoot, String(relFile || ''));
-      if (!file.startsWith(path.resolve(webRoot) + path.sep) || /[\\/](node_modules|\.next|\.git|dist|build)[\\/]/.test(file) || !/\.(m?[jt]sx?|css)$/.test(file) || !fs.existsSync(file)) throw new KerfError('Tovi only changes your app’s own code and CSS files.');
+      if (!fs.existsSync(file) || !insideApp(file, webRoot) || !/\.(m?[jt]sx?|css)$/.test(file)) throw new KerfError('Tovi only changes your app’s own code and CSS files.');
+      if (PROTECTED.test(file)) throw new KerfError(`Tovi doesn’t change ${path.basename(file)} with a code edit: it’s a setup file that runs on your computer. Ask a developer to change it.`);
       const before = fs.readFileSync(file, 'utf8');
       const n = find ? before.split(find).length - 1 : 0;
       if (n !== 1) throw new KerfError(n ? 'That code appears more than once, so Tovi won’t guess which to change.' : 'The code to change wasn’t found. The file may have changed; try again.');
@@ -530,11 +573,12 @@ export function createEditor(webRoot, getTheme, library) {
       let count = 0;
       do {
         const h = history.pop();
-        const stale = [h, ...(h.more || [])].find((f) => fs.readFileSync(f.file, 'utf8') !== f.after);
+        const gone = [h, ...(h.more || [])].find((f) => !fs.existsSync(f.file));
+        const stale = gone || [h, ...(h.more || [])].find((f) => fs.readFileSync(f.file, 'utf8') !== f.after);
         if (stale) {
           history.push(h);
           if (count) break;
-          throw new KerfError(`${path.relative(webRoot, stale.file)} changed outside Tovi since this edit, so Tovi won’t overwrite it.`);
+          throw new KerfError(gone ? `${path.relative(webRoot, gone.file)} was moved or deleted outside Tovi, so this change can’t be undone here.` : `${path.relative(webRoot, stale.file)} changed outside Tovi since this edit, so Tovi won’t overwrite it.`);
         }
         fs.writeFileSync(h.file, h.before);
         for (const m of h.more || []) fs.writeFileSync(m.file, m.before);

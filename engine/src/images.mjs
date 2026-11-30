@@ -7,19 +7,10 @@ import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { z } from 'zod';
 import { KerfError } from './edit.mjs';
 
-const ENV = path.join(path.dirname(fileURLToPath(import.meta.url)), '../.env');
 const MODEL = 'claude-opus-5-5';
-// Keys are read on each request, so saving one on the start page takes effect at once.
-export function envKey(name) {
-  try { return fs.readFileSync(ENV, 'utf8').match(new RegExp(`^${name}=(\\S+)`, 'm'))?.[1] || null; } catch { return null; }
-}
-// Save one value in engine/.env (git-ignored, owner-only). Keys are only written here, never echoed back.
-export function saveEnv(name, value) {
-  const lines = (fs.existsSync(ENV) ? fs.readFileSync(ENV, 'utf8') : '').split('\n').filter((l) => l && !l.startsWith(name + '='));
-  lines.push(`${name}=${value}`);
-  fs.writeFileSync(ENV, lines.join('\n') + '\n');
-  fs.chmodSync(ENV, 0o600);
-}
+export { envKey, saveEnv } from './env.mjs';
+import { envKey } from './env.mjs';
+import { recordUsage } from './usage.mjs';
 
 /* ---------- photos (Unsplash) ---------- */
 export async function searchPhotos(q, orientation) {
@@ -112,6 +103,7 @@ Rules for every SVG:
     if (e instanceof Anthropic.APIError) { console.error('Tovi illustrate error:', e.status, e.message); throw new KerfError(`Claude couldn’t draw this (${e.status}). Try again.`); }
     throw e;
   }
+  recordUsage({ kind: 'illustrate', provider: 'anthropic', model: res.model || MODEL, usage: { input: res.usage?.input_tokens, output: res.usage?.output_tokens, cacheRead: res.usage?.cache_read_input_tokens, cacheWrite: res.usage?.cache_creation_input_tokens } });
   if (res.stop_reason === 'refusal') throw new KerfError('Claude declined to draw this. Try describing it differently.');
   if (res.stop_reason === 'max_tokens') throw new KerfError('The drawing got too detailed to finish. Try a simpler description, or ask for fewer options.');
   const options = (res.parsed_output?.options || []).map((o) => ({ title: String(o.title || 'Illustration').slice(0, 60), svg: cleanSvg(o.svg) })).filter((o) => o.svg);

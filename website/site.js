@@ -252,6 +252,21 @@
     }, () => { d.classList.add('gone'); ok.classList.add('on'); ck.forEach((c) => c.classList.add('ok')); cur.style.opacity = 0; });
   }
 
-  /* invite form: no sign-up service is connected yet, so it only confirms on the page */
-  $('form').addEventListener('submit', (e) => { e.preventDefault(); $('thanks').textContent = "Thanks. You're on the list."; e.target.reset(); });
+  /* invite form: sends to the address in the form's data-endpoint (set when the sign-up service is connected).
+     Until then it says plainly that nothing was saved, instead of pretending. */
+  const form = $('form'), say = (t, err) => { $('thanks').textContent = t; $('thanks').classList.toggle('err', !!err); };
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = $('email').value.trim(), btn = form.querySelector('button');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return say('That email doesn’t look right. Check it and try again.', true);
+    const url = form.dataset.endpoint;
+    if (!url) return say('Invites aren’t open yet, so this wasn’t saved. Please check back soon.', true);
+    btn.disabled = true; say('Sending…');
+    try {
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+      if (!r.ok) throw new Error();
+      say("Thanks. You're on the list."); form.reset();
+    } catch { say('That didn’t go through. Try again in a moment.', true); }
+    btn.disabled = false;
+  });
 })();

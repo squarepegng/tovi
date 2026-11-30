@@ -5,6 +5,20 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { githubLogin, isMine } from './setup.mjs';
+import { mainCss } from './tailwind4.mjs';
+import { redact } from './log.mjs';
+
+const redactLog = (s) => redact(s);
+
+// Plain words for the usual reasons a download from GitHub fails.
+function cloneProblem(log, name) {
+  if (/not found|Could not resolve to a Repository|404/i.test(log)) return `Tovi couldn’t find ${name} on GitHub. Check the link. If it’s private, sign in to GitHub with an account that can see it.`;
+  if (/could not read Username|Authentication failed|terminal prompts disabled|403/i.test(log)) return `GitHub didn’t let Tovi download ${name}. Sign in to GitHub with an account that can see it.`;
+  if (/Could not resolve host|unable to access|timed out|Network/i.test(log)) return 'Tovi couldn’t reach GitHub. Check your internet connection and try again.';
+  if (/No space left/i.test(log)) return 'Your Mac ran out of disk space while downloading. Free up some space and try again.';
+  return null;
+}
 
 export const PROJECTS_DIR = path.join(os.homedir(), 'Kerf', 'projects');
 const RUNNER = path.join(path.dirname(fileURLToPath(import.meta.url)), '../bin/kerf.mjs');
@@ -19,7 +33,7 @@ export function parseGitHub(input) {
 
 function run(cmd, args, cwd, log) {
   return new Promise((resolve, reject) => {
-    const p = spawn(cmd, args, { cwd, env: { ...process.env, CI: '1' } });
+    const p = spawn(cmd, args, { cwd, env: { ...process.env, CI: '1', GIT_TERMINAL_PROMPT: '0' } }); // never wait on a hidden password prompt
     const out = (d) => log(String(d));
     p.stdout.on('data', out);
     p.stderr.on('data', out);
@@ -53,7 +67,8 @@ export function appProblem(dir) {
   if (!d.next && !d.vite) return 'Tovi supports apps built with Vite or Next.js, and couldn’t tell how this one is built.';
   if (d.next && (installedMajor(dir, 'next') ?? major(d.next)) < 13) return 'This app uses Next.js 12 or older. Tovi needs Next.js 13 or newer.';
   if (!d.tailwindcss && !tw) return 'This app isn’t styled with Tailwind CSS, which Tovi uses to change styles.';
-  if ((installedMajor(dir, 'tailwindcss') ?? major(d.tailwindcss)) >= 4) return 'This app uses Tailwind CSS v4. Tovi works with Tailwind v3 today; v4 support is coming.';
+  // Tailwind v4 keeps its theme in CSS: Tovi needs the stylesheet that imports Tailwind.
+  if ((installedMajor(dir, 'tailwindcss') ?? major(d.tailwindcss)) >= 4) return mainCss(dir) ? null : 'This app uses Tailwind CSS v4, and Tovi couldn’t find the CSS file that loads it (the one with @import "tailwindcss").';
   if (!tw) return 'Tovi couldn’t find this app’s tailwind.config file.';
   return null;
 }
@@ -84,20 +99,38 @@ export function findApps(repoRoot) {
 }
 
 // Which package manager the repo uses, and how to run it without installing anything globally.
+// The repo's "packageManager" field picks the version, but only a plain version number is accepted: the field
+// comes from the project, and anything else (a tag, a URL, "npm:other-package") would let it choose what npx
+// downloads and runs. Without a usable pin Tovi uses a fixed major version, never "latest".
+const PINNED = { pnpm: '9', yarn: '1', bun: '1' };
+const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 export function packageManager(repoRoot) {
   const pkg = readJson(path.join(repoRoot, 'package.json'));
-  const pinned = pkg?.packageManager?.match(/^(pnpm|yarn|npm)@(.+)$/);
-  if (fs.existsSync(path.join(repoRoot, 'pnpm-lock.yaml')) || pinned?.[1] === 'pnpm') return { name: 'pnpm', cmd: 'npx', args: ['-y', `pnpm@${pinned?.[1] === 'pnpm' ? pinned[2] : 'latest'}`, 'install'] };
-  if (fs.existsSync(path.join(repoRoot, 'yarn.lock'))) return { name: 'yarn', cmd: 'npx', args: ['-y', 'yarn', 'install'] };
+  const pin = String(pkg?.packageManager || '').split('+')[0].match(/^(pnpm|yarn|npm)@(.+)$/);
+  const version = (name) => (pin?.[1] === name && SEMVER.test(pin[2]) ? pin[2] : PINNED[name]);
+  if (fs.existsSync(path.join(repoRoot, 'pnpm-lock.yaml')) || pin?.[1] === 'pnpm') return { name: 'pnpm', cmd: 'npx', args: ['-y', `pnpm@${version('pnpm')}`, 'install'] };
+  if (fs.existsSync(path.join(repoRoot, 'bun.lockb')) || fs.existsSync(path.join(repoRoot, 'bun.lock'))) return { name: 'bun', cmd: 'npx', args: ['-y', 'bun@1', 'install'] };
+  if (fs.existsSync(path.join(repoRoot, 'yarn.lock')) || pin?.[1] === 'yarn') return { name: 'yarn', cmd: 'npx', args: ['-y', `yarn@${version('yarn')}`, 'install'] };
   return { name: 'npm', cmd: 'npm', args: [fs.existsSync(path.join(repoRoot, 'package-lock.json')) ? 'ci' : 'install'] };
+}
+
+const LOCKS = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock', 'bun.lockb', 'bun.lock'];
+export function lockfileNewer(repoRoot) {
+  const mtime = (f) => { try { return fs.statSync(path.join(repoRoot, f)).mtimeMs; } catch { return 0; } };
+  // Package managers write their own marker inside node_modules at the end of an install.
+  const installed = Math.max(mtime('node_modules/.package-lock.json'), mtime('node_modules/.modules.yaml'), mtime('node_modules/.yarn-integrity'), mtime('node_modules'));
+  return Math.max(...LOCKS.map(mtime)) > installed + 1000;
 }
 
 // Opened projects, keyed by id. Each keeps its own dev server.
 export const projects = new Map();
 
-export async function openProject(source, onUpdate = () => {}) {
-  const job = { id: null, source, step: 'Starting', log: '', url: null, error: null, apps: [] };
-  const log = (s) => { job.log = (job.log + s).slice(-6000); onUpdate(job); };
+// opts.trust: the person confirmed they trust a repository that isn't theirs (it runs its own setup scripts).
+// opts.app: which app to open in a repository that has several (its folder, as listed in job.apps).
+// A job that needs the person's answer ends with job.ask = { kind: 'trust' | 'app', … } and no url or error.
+export async function openProject(source, onUpdate = () => {}, opts = {}) {
+  const job = { id: null, source, step: 'Starting', log: '', url: null, error: null, apps: [], ask: null };
+  const log = (s) => { job.log = redactLog(job.log + s).slice(-6000); onUpdate(job); };
   const step = (s) => { job.step = s; log(`\n› ${s}\n`); };
   try {
     let repoRoot;
@@ -108,8 +141,32 @@ export async function openProject(source, onUpdate = () => {}) {
       fs.mkdirSync(PROJECTS_DIR, { recursive: true });
       if (fs.existsSync(path.join(repoRoot, '.git'))) step(`Using your copy of ${gh.owner}/${gh.repo}`);
       else {
+        if (fs.existsSync(repoRoot)) throw new Error(`There’s already a folder named ${job.id} in Tovi’s projects folder that isn’t a Git copy. Move it away, then try again.`);
+        // Opening a project installs it, and installing runs the project's own setup scripts. Fine for your
+        // team's repos; for anyone else's, ask first.
+        if (!opts.trust) {
+          step('Checking the repository');
+          if (!isMine(gh.owner, gh.repo)) {
+            job.ask = { kind: 'trust', repo: `${gh.owner}/${gh.repo}` };
+            job.step = 'Waiting for you';
+            onUpdate(job);
+            return job;
+          }
+        }
         step(`Downloading ${gh.owner}/${gh.repo} from GitHub`);
-        await run('git', ['clone', '--depth', '50', `https://github.com/${gh.owner}/${gh.repo}.git`, repoRoot], PROJECTS_DIR, log);
+        // Into a temporary folder first, so a failed download never looks like a finished copy.
+        const partial = `${repoRoot}.partial-${process.pid}-${Date.now()}`;
+        try {
+          // gh brings the GitHub sign-in along (private repos); plain git works for public ones without it.
+          const viaGh = githubLogin() != null;
+          await (viaGh
+            ? run('gh', ['repo', 'clone', `${gh.owner}/${gh.repo}`, partial, '--', '--depth', '50'], PROJECTS_DIR, log)
+            : run('git', ['clone', '--depth', '50', `https://github.com/${gh.owner}/${gh.repo}.git`, partial], PROJECTS_DIR, log));
+          fs.renameSync(partial, repoRoot);
+        } catch (e) {
+          fs.rmSync(partial, { recursive: true, force: true });
+          throw new Error(cloneProblem(job.log, `${gh.owner}/${gh.repo}`) || e.message);
+        }
       }
     } else {
       repoRoot = path.resolve(source.replace(/^~(?=$|\/)/, os.homedir()));
@@ -123,7 +180,15 @@ export async function openProject(source, onUpdate = () => {}) {
     const apps = findApps(repoRoot);
     job.apps = apps.map((a) => ({ rel: a.rel, name: a.name, framework: a.framework, problem: a.problem }));
     if (!apps.length) throw new Error('Tovi didn’t find a React app in this project. It works with React apps built with Vite or Next.js and styled with Tailwind CSS.');
-    const app = apps.find((a) => !a.problem);
+    const openable = apps.filter((a) => !a.problem);
+    // Several apps in one repository: the person picks (each listed with whether Tovi can open it and why not).
+    if (openable.length > 1 && !opts.app) {
+      job.ask = { kind: 'app' };
+      job.step = 'Choose an app';
+      onUpdate(job);
+      return job;
+    }
+    const app = openable.find((a) => a.rel === opts.app) || openable[0];
     if (!app) {
       const a = apps[0];
       throw new Error(apps.length === 1 || a.rel === '.' ? a.problem : `${a.problem} (in ${a.rel})`);
@@ -133,6 +198,10 @@ export async function openProject(source, onUpdate = () => {}) {
     const pm = packageManager(repoRoot);
     if (!fs.existsSync(path.join(repoRoot, 'node_modules'))) {
       step(`Installing with ${pm.name} (first time only, this can take a minute)`);
+      await run(pm.cmd, pm.args, repoRoot, log);
+    } else if (lockfileNewer(repoRoot)) {
+      // The project's package list changed since the last install (a pull, a new dependency): bring it up to date.
+      step(`Updating packages with ${pm.name} (the project’s package list changed)`);
       await run(pm.cmd, pm.args, repoRoot, log);
     }
 
