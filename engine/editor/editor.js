@@ -2,6 +2,12 @@
 // editor around it (top bar, layers, design panel, toolbar). The iframe is
 // same-origin, so the editor reads and outlines the app's DOM directly.
 (() => {
+  // Tovi's start page: localhost:4100 on a computer. In GitHub Codespaces it's the same codespace's forwarded
+  // address for port 4100 (<codespace>-5173.app.github.dev → <codespace>-4100.app.github.dev).
+  const HOME = (() => {
+    const [label, ...rest] = location.hostname.split('.');
+    return location.protocol === 'https:' && rest.length >= 2 && /-\d+$/.test(label) ? `https://${label.replace(/-\d+$/, '-4100')}.${rest.join('.')}/` : 'http://localhost:4100/';
+  })();
   // Theme: Settings → Appearance. Dark by default; "System" follows the Mac. A local copy is applied first so the page doesn't flash.
   let theme = 'dark';
   const applyTheme = (t) => { theme = t === 'light' || t === 'system' ? t : 'dark'; document.documentElement.dataset.theme = theme; try { localStorage.setItem('kerf.theme', theme); } catch {} };
@@ -1119,7 +1125,7 @@
       { label: 'Add a GitHub account…', icon: 'plus', run: () => { navigator.clipboard?.writeText('gh auth login --web').catch(() => {}); toast('Run gh auth login --web in Terminal (copied)', 'Sign in on GitHub’s page, then pick the account here.'); } },
       '-',
       { label: 'Settings', icon: 'gear', kbd: '⌘,', run: () => document.querySelector('[data-act="settings"]')?.click() },
-      { label: 'Back to projects', icon: 'chevR', run: () => { location.href = 'http://localhost:4100/'; } }], at);
+      { label: 'Back to projects', icon: 'chevR', run: () => { location.href = HOME; } }], at);
   }
   /* menus: one popover for the Tovi menu, pages, zoom and right-click */
   function openMenu(items, at) {
@@ -1195,9 +1201,9 @@
     openMenu([
       { head: p.repo || p.name || 'This project' },
       ...(p.branch ? [{ label: `Branch: ${p.branch}`, disabled: true }] : []),
-      { label: 'All projects', run: () => window.open('http://localhost:4100/#projects', '_blank') },
-      { label: 'Help', run: () => window.open('http://localhost:4100/#help', '_blank') },
-      { label: 'Report a problem', run: () => window.open('http://localhost:4100/#report', '_blank') },
+      { label: 'All projects', run: () => window.open(HOME + '#projects', '_blank') },
+      { label: 'Help', run: () => window.open(HOME + '#help', '_blank') },
+      { label: 'Report a problem', run: () => window.open(HOME + '#report', '_blank') },
       '-',
       { label: S.direction ? `Design direction: ${dirName()}` : 'Set a design direction…', run: () => openDirection() },
       { label: S.minUI ? 'Show panels' : 'Hide panels', kbd: '⇧\\', run: () => toggleMinUI() },
@@ -1221,7 +1227,7 @@
     const pv = aiPick?.provider || aiCfg.provider || 'anthropic';
     const tog = (id, on, label, sub) => `<div class="setRow"><span class="setTx"><b>${label}</b><span class="note">${sub}</span></span><button class="switch${on ? ' on' : ''}" data-act="setTog" data-v="${id}" role="switch" aria-checked="${on}" aria-label="${label}"><i></i></button></div>`;
     const row = (label, sub, ctl) => `<div class="setRow"><span class="setTx"><b>${label}</b><span class="note">${sub}</span></span>${ctl}</div>`;
-    const startPage = 'http://localhost:4100/#settings';
+    const startPage = HOME + '#settings';
     m.hidden = false;
     m.innerHTML = `<section class="dialog settings" role="dialog" aria-modal="true" aria-labelledby="setT"><div class="dh"><h2 id="setT">Settings</h2><button class="ib" data-act="closeModal" aria-label="Close">${ico('x')}</button></div>
       <div class="setBody">
@@ -1247,7 +1253,7 @@
           <span class="note">Keys stay on this Mac in a git-ignored file. Tovi never shows them.</span>
         </div>
         <div class="setSec"><h3>This project</h3>
-          ${row(esc(p.name || 'Project'), `${esc(p.repo || 'Not connected to GitHub yet')}${p.branch ? ` · branch ${esc(p.branch)}` : ''}`, '<a class="outline sm" href="http://localhost:4100" target="_blank" rel="noopener">All projects</a>')}
+          ${row(esc(p.name || 'Project'), `${esc(p.repo || 'Not connected to GitHub yet')}${p.branch ? ` · branch ${esc(p.branch)}` : ''}`, '<a class="outline sm" href="${HOME}" target="_blank" rel="noopener">All projects</a>')}
           ${row('Keyboard shortcuts', 'Every key Tovi listens for.', '<button class="outline sm" data-act="keys">Show</button>')}
         </div>
       </div></section>`;
@@ -4522,7 +4528,7 @@
     const grid = P.busy
       ? `<div class="pkWait"><i class="kSpin"><b></b><b></b><b></b><b></b></i><span data-since="${P.started}">${liveText(P.started)}</span><span class="note">${P.kind === 'photo' ? 'Searching Unsplash…' : 'Claude is drawing 3 options in your colours. This takes about 30 seconds.'}</span></div>`
       : P.error ? `<div class="pkNone warn">${esc(P.error)}</div>`
-      : P.needsKey ? `<div class="pkNone">Photo search needs a free Unsplash key. Add it on <a href="http://localhost:4100" target="_blank" rel="noopener">Tovi’s start page</a>, then search again.</div>`
+      : P.needsKey ? `<div class="pkNone">Photo search needs a free Unsplash key. Add it on <a href="${HOME}" target="_blank" rel="noopener">Tovi’s start page</a>, then search again.</div>`
       : !res ? `<div class="pkNone">${P.kind === 'photo' ? 'Describe the photo you want, e.g. “hands shaping a clay bowl”.' : 'Describe the illustration, e.g. “a person arranging ceramics on a shelf”.'}</div>`
       : !res.length ? '<div class="pkNone">Nothing found. Try other words.</div>'
       : P.kind === 'photo'

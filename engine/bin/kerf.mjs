@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import { pathToFileURL } from 'node:url';
 import kerf from '../src/plugin.mjs';
+import { cloudDomain } from '../src/cloud.mjs';
 
 const webRoot = path.resolve(process.argv[2] || '.');
 // Next.js apps get their own runner.
@@ -31,7 +32,9 @@ const server = await vite.createServer({
   root: webRoot,
   // Only this Mac can reach the app while Tovi is attached (the editor API can change files), even if the app's
   // own config shares it on the network. PORT=5180 node bin/kerf.mjs … picks the port.
-  server: { ...(userConfig.server || {}), host: 'localhost', ...(process.env.PORT ? { port: +process.env.PORT } : {}) },
+  // In GitHub Codespaces the browser reaches it through the codespace's private forwarded address over https.
+  server: { ...(userConfig.server || {}), host: 'localhost', ...(process.env.PORT ? { port: +process.env.PORT } : {}),
+    ...(cloudDomain() ? { allowedHosts: [`.${cloudDomain()}`], hmr: { ...(typeof userConfig.server?.hmr === 'object' ? userConfig.server.hmr : {}), protocol: 'wss', clientPort: 443 } } : {}) },
   plugins: [kerf(), ...(userConfig.plugins || [])],
 });
 await server.listen();

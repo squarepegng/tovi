@@ -1,5 +1,6 @@
 // The Vite plugin: tags elements while the app runs in dev, and exposes a
 // small local API the Tovi editor calls to read and change source files.
+import { cloudPort, publicUrl } from './cloud.mjs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { touchRecent } from './recent.mjs';
@@ -30,6 +31,8 @@ import { searchPhotos, photoUsed, illustrate, envKey, saveEnv } from './images.m
 const BODY_LIMIT = 40 * 1024 * 1024;
 
 const EDITOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../editor');
+// This editor's own address for the start page's recent list (GitHub's forwarded https address in a codespace).
+const editorUrl = (host) => { const p = cloudPort(host) ?? +(String(host || '').match(/:(\d+)$/) || [])[1]; return p ? publicUrl(p, '/__kerf/') : `http://${host}/__kerf/`; };
 const ASSETS = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/editor.js': ['editor.js', 'text/javascript'], '/editor.css': ['editor.css', 'text/css'], '/desktop-only.js': ['desktop-only.js', 'text/javascript'], '/tovi-logo.png': ['assets/tovi-logo.png', 'image/png'] };
 // Libraries the editor uses come from Tovi's own install (never a public CDN at runtime: this page can change code).
 const require_ = createRequire(import.meta.url);
@@ -92,7 +95,7 @@ export async function createKerf(webRoot) {
         const route = req.url.split('?')[0];
         if (req.method === 'GET' && ASSETS[route]) {
           // Opening the editor counts as opening the project (for the start page's recent list).
-          if (route === '/' || route === '/index.html') touchRecent(webRoot, `http://${req.headers.host}/__kerf/`, PROJECTS_DIR);
+          if (route === '/' || route === '/index.html') touchRecent(webRoot, editorUrl(req.headers.host), PROJECTS_DIR);
           res.setHeader('Content-Type', ASSETS[route][1]);
           res.setHeader('Cache-Control', 'no-store');
           return res.end(fs.readFileSync(path.join(EDITOR, ASSETS[route][0]), /^image\//.test(ASSETS[route][1]) ? undefined : 'utf8'));
