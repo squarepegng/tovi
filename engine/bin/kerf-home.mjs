@@ -379,23 +379,24 @@ main{padding:28px 40px 72px;max-width:1280px}
 :root[data-theme="light"] .seg button.on{background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.12),0 1px 2px rgba(0,0,0,.1)}
 .seg.vt button{width:30px;padding:0;color:var(--ink3)}
 .seg.vt button.on{color:var(--ink)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:24px}
-.proj{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;height:auto;padding:0;border-radius:12px;overflow:hidden;background:var(--panel);box-shadow:none;color:var(--ink);text-align:left;white-space:normal;font:inherit;transition:box-shadow .16s cubic-bezier(.2,0,0,1)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:30px}
+.proj{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;height:auto;padding:0;border-radius:8px;overflow:hidden;background:var(--panel);box-shadow:none;color:var(--ink);text-align:left;white-space:normal;font:inherit;transition:box-shadow .16s cubic-bezier(.2,0,0,1)}
 /* Like Figma's file cards: the picture fills the top, a hairline under it, name and time below. No drop shadows;
    hover only firms up the edge. The edge is drawn on top so the full-bleed picture can't cover it. */
 .proj::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(var(--hi),.1);pointer-events:none;transition:box-shadow .16s cubic-bezier(.2,0,0,1)}
 .proj:hover::after{box-shadow:inset 0 0 0 1px rgba(var(--hi),.2)}
 .proj:focus-visible{outline:none}.proj:focus-visible::after{box-shadow:inset 0 0 0 2px #2B66D9}
-.shot{position:relative;display:block;aspect-ratio:16/9;background:rgba(var(--hi),.035);border-bottom:1px solid rgba(var(--hi),.1);overflow:hidden}
+.shot{position:relative;display:block;aspect-ratio:16/9;background:rgba(var(--hi),.08);border-bottom:1px solid rgba(var(--hi),.1);overflow:hidden}
 .shot>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
 .shot .ph{position:absolute;inset:0;display:grid;place-items:center;opacity:.55}
 .shot .ph img{display:block;width:auto;height:48px}
-.info{display:flex;align-items:center;gap:12px;padding:16px 16px 17px 18px}
+/* Footer: 56px tall like Figma's (12 + two 16px lines + 12), icon, name and time, the owner's picture on the right. */
+.info{position:relative;display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 16px}
 .info .ic{flex:0 0 auto;display:grid;place-items:center}
-.info .ic img{display:block;width:auto;height:20px}
+.info .ic img{display:block;width:auto;height:16px}
 .info .tx{display:flex;flex-direction:column;min-width:0;flex:1}
-.info b{font-weight:500;font-size:14px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.info .when{color:var(--ink3);font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.info b{font-weight:500;font-size:13px;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.info .when{color:var(--ink3);font-size:12px;line-height:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .info .when i{font-style:normal;color:var(--ok)}
 .info .when i::before{content:'';display:inline-block;width:6px;height:6px;margin:0 5px 1px 0;border-radius:50%;background:currentColor}
 .grid.list{display:flex;flex-direction:column;gap:0;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(var(--hi),.08);overflow:hidden}
@@ -435,12 +436,14 @@ input:focus,select:focus{border-color:rgba(43,102,217,.75);box-shadow:0 0 0 3px 
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 /* Card ⋯ button: shows on hover or keyboard focus, like Figma's file cards. */
 .proj{cursor:pointer}
-.info .more{flex:0 0 auto;width:28px;height:28px;padding:0;margin-right:-6px;border-radius:7px;background:transparent;color:var(--ink3);opacity:0;transition:opacity .12s}
+.info .who{flex:0 0 auto;transition:opacity .12s}
+.proj:hover .who,.proj:focus-within .who{opacity:0}
+.info .more{position:absolute;right:14px;top:50%;margin-top:-14px;width:28px;height:28px;padding:0;border-radius:7px;background:transparent;color:var(--ink3);opacity:0;transition:opacity .12s}
 .proj:hover .more,.proj:focus-within .more,.more[aria-expanded="true"]{opacity:1}
 .info .more:hover{background:rgba(var(--hi),.08);color:var(--ink)}
 .mren{display:flex;flex-direction:column;gap:6px;padding:6px}
 .mren input{height:32px;border-radius:7px;font-size:13px}
-@media (hover:none){.info .more{opacity:1}}
+@media (hover:none){.info .more{opacity:1}.info .who{display:none}}
 /* Settings, laid out like Wonder's: a centred column, horizontal tabs (Account, AI, Appearance, About),
    grouped cards where each row has its label and note on the left and its control on the right. */
 #v-settings{max-width:680px;width:100%;margin:0 auto;gap:20px}
@@ -670,7 +673,7 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 // Sections: Recents and Running (the same projects, filtered), Settings, Help.
 function route(){if(location.hash==='#report'){location.hash='#help';setTimeout(()=>{$('report').scrollIntoView({block:'center'});$('repNote').focus()},60);return}const v=(location.hash||'#projects').slice(1);const ok=['projects','running','settings','help'].includes(v)?v:'projects';const view=ok==='running'?'projects':ok;document.querySelectorAll('.view').forEach(x=>x.classList.toggle('on',x.id==='v-'+view));document.querySelectorAll('nav a[data-v]').forEach(a=>a.classList.toggle('on',a.dataset.v===ok));F=ok==='running'?'run':'all';$('pT').textContent=F==='run'?'Running':'Recents';renderList();$('meMenu').hidden=true}
-let polling=null,started=false,LIST=[],F='all',Q='',VIEW='grid',KIND='gh';try{VIEW=localStorage.getItem('kerf.view')==='list'?'list':'grid'}catch{}
+let ME_AV='',polling=null,started=false,LIST=[],F='all',Q='',VIEW='grid',KIND='gh';try{VIEW=localStorage.getItem('kerf.view')==='list'?'list':'grid'}catch{}
 // New project: a dialog. Pick GitHub or a folder, paste, open; the progress shows in the same dialog.
 const GH=document.querySelector('[data-kind="gh"] svg').outerHTML,DIR=document.querySelector('[data-kind="dir"] svg').outerHTML;
 function setKind(k){KIND=k;document.querySelectorAll('[data-kind]').forEach(b=>b.classList.toggle('on',b.dataset.kind===k));$('fIco').innerHTML=k==='gh'?GH:DIR;$('src').placeholder=k==='gh'?'github.com/team/app':'~/code/app';$('dHint').textContent=k==='gh'?'Pick a repository, or paste any GitHub link.':'Paste the path of the app’s folder. Tip: drag the folder into Terminal to copy its path.';$('src').setAttribute('aria-label',k==='gh'?'Search your repositories or paste a GitHub link':'Folder path');if(typeof renderRepos==='function')renderRepos()}
@@ -706,7 +709,7 @@ const MASCOT_SRC='${MASCOT}';
 const LOGO='<img src="'+MASCOT_SRC+'" width="59" height="48" alt="">';
 const MARK='<img src="'+MASCOT_SRC+'" width="24" height="20" alt="">';
 const nm=p=>p.name||String(p.source).split('/').filter(Boolean).pop();
-function card(p){return '<div class="proj" role="button" tabindex="0" data-id="'+esc(p.id)+'" data-src="'+esc(p.source)+'"'+(p.url?' data-url="'+esc(p.url)+'"':'')+' title="'+esc(p.source)+'"><span class="shot"><span class="ph">'+LOGO+'</span>'+(p.thumb?'<img src="/api/thumb?id='+encodeURIComponent(p.id)+'&t='+p.thumb+'" alt="" loading="lazy" onerror="this.remove()">':'')+'</span><span class="info"><span class="ic">'+MARK+'</span><span class="tx"><b>'+esc(nm(p))+'</b><span class="when">'+(p.url?'<i>Running</i> · ':'')+'Opened '+ago(p.at)+'</span></span><button class="more" data-more aria-label="More options for '+esc(nm(p))+'" aria-haspopup="menu" title="More"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></span></div>'}
+function card(p){return '<div class="proj" role="button" tabindex="0" data-id="'+esc(p.id)+'" data-src="'+esc(p.source)+'"'+(p.url?' data-url="'+esc(p.url)+'"':'')+' title="'+esc(p.source)+'"><span class="shot"><span class="ph">'+LOGO+'</span>'+(p.thumb?'<img src="/api/thumb?id='+encodeURIComponent(p.id)+'&t='+p.thumb+'" alt="" loading="lazy" onerror="this.remove()">':'')+'</span><span class="info"><span class="ic">'+MARK+'</span><span class="tx"><b>'+esc(nm(p))+'</b><span class="when">'+(p.url?'<i>Running</i> · ':'')+'Opened '+ago(p.at)+'</span></span>'+(ME_AV?'<span class="av who" aria-hidden="true">'+ME_AV+'</span>':'')+'<button class="more" data-more aria-label="More options for '+esc(nm(p))+'" aria-haspopup="menu" title="More"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></span></div>'}
 function renderList(){
   if(!$('recent'))return;
   const has=LIST.length;$('ptools').hidden=!has;
@@ -776,7 +779,7 @@ function askHTML(j){
 }
 $('recent').addEventListener('click',e=>{const m=e.target.closest('[data-more]');if(m){e.stopPropagation();return cardMenu(m.closest('.proj'),m)}const b=e.target.closest('[data-src]');if(!b)return;if(b.dataset.url){location.href=b.dataset.url;return}$('src').value=b.dataset.src;open(b.dataset.src)});
 // You: picture and name at the top of the sidebar; the menu under it.
-async function loadMe(){try{const m=await (await fetch('/api/me')).json();const ini=esc((m.name||'?').trim()[0]||'?').toUpperCase();const av=m.avatar?'<img src="'+esc(m.avatar)+'" alt="" data-i="'+ini+'" onerror="this.replaceWith(this.dataset.i)">':ini;$('meAv').innerHTML=av;$('setAv').innerHTML=av;$('meName').textContent=m.name||'You';$('avRm').hidden=!m.custom;$('avHint').textContent=m.custom?'Shown on your comments, notes and changes.':m.login?'Your GitHub picture for now. Change it to use your own.':'Shown on your comments, notes and changes.';$('meWho').textContent=m.login?'Signed in to GitHub as '+m.login:'Not signed in to GitHub';if(document.activeElement!==$('nmIn'))$('nmIn').value=m.name||''}catch{}}
+async function loadMe(){try{const m=await (await fetch('/api/me')).json();const ini=esc((m.name||'?').trim()[0]||'?').toUpperCase();const av=m.avatar?'<img src="'+esc(m.avatar)+'" alt="" data-i="'+ini+'" onerror="this.replaceWith(this.dataset.i)">':ini;$('meAv').innerHTML=av;$('setAv').innerHTML=av;if(ME_AV!==av){ME_AV=av;if(LIST.length)renderList()}$('meName').textContent=m.name||'You';$('avRm').hidden=!m.custom;$('avHint').textContent=m.custom?'Shown on your comments, notes and changes.':m.login?'Your GitHub picture for now. Change it to use your own.':'Shown on your comments, notes and changes.';$('meWho').textContent=m.login?'Signed in to GitHub as '+m.login:'Not signed in to GitHub';if(document.activeElement!==$('nmIn'))$('nmIn').value=m.name||''}catch{}}
 $('meBtn').addEventListener('click',e=>{const m=$('meMenu'),r=e.currentTarget.getBoundingClientRect();m.hidden=!m.hidden;e.currentTarget.setAttribute('aria-expanded',String(!m.hidden));m.style.left=r.left+'px';m.style.top=(r.bottom+4)+'px'});
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('#meMenu,#meBtn'))$('meMenu').hidden=true});
 // Profile picture: shrunk to a 192px square here (centre crop), so what's saved stays small.
