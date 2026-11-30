@@ -1,0 +1,21 @@
+{
+  // Try Tovi in the browser: GitHub Codespaces starts a cloud computer with Tovi on it and the Northfold demo
+  // open. Tovi's addresses stay private to whoever started the codespace.
+  "name": "Tovi",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:1-20-bookworm",
+  "features": {
+    "ghcr.io/devcontainers/features/github-cli:1": {}
+  },
+  "hostRequirements": { "cpus": 2, "memory": "4gb" },
+  "postCreateCommand": "sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends zip >/dev/null && cd engine && npm ci --no-audit --no-fund --loglevel=error",
+  "postStartCommand": "bash .devcontainer/start-tovi.sh",
+  "forwardPorts": [4100, 5173],
+  "portsAttributes": {
+    "4100": { "label": "Tovi", "onAutoForward": "openBrowser" },
+    "5173": { "label": "Tovi editor", "onAutoForward": "silent" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "silent" },
+  "customizations": {
+    "codespaces": { "openFiles": [".devcontainer/WELCOME.md"] }
+  }
+}

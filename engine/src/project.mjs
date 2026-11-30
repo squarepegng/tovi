@@ -21,6 +21,7 @@ function cloneProblem(log, name) {
 }
 
 export const PROJECTS_DIR = path.join(os.homedir(), 'Kerf', 'projects');
+import { publicUrl } from './cloud.mjs';
 const RUNNER = path.join(path.dirname(fileURLToPath(import.meta.url)), '../bin/kerf.mjs');
 
 // "https://github.com/acme/web", "github.com/acme/web.git", "acme/web" → { owner, repo }
@@ -218,7 +219,7 @@ export async function openProject(source, onUpdate = () => {}, opts = {}) {
           buf += d;
           log(String(d));
           const m = buf.match(/Local:\s+(http:\/\/localhost:\d+\/?)/);
-          if (m) { const url = (m[1].endsWith('/') ? m[1] : m[1] + '/') + '__kerf/'; clearTimeout(t); projects.set(job.id, { proc, url, repoRoot, app: app.rel }); resolve(url); }
+          if (m) { const url = publicUrl(+m[1].match(/:(\d+)/)[1], '/__kerf/'); clearTimeout(t); projects.set(job.id, { proc, url, repoRoot, app: app.rel }); resolve(url); }
         };
         proc.stdout.on('data', on);
         proc.stderr.on('data', on);
