@@ -384,6 +384,7 @@ pre.diff .add{display:block;color:var(--greenTx)}
 .tmid{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
 .logoBtn{display:flex;align-items:center;gap:4px;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--ink)}
 .logoBtn:hover,.pageBtn:hover,.zpct:hover,.lpage:hover{background:var(--raised)}
+.toviLogo{display:block;flex:none;object-fit:contain}
 .logoBtn svg:last-child,.pageBtn svg,.zpct svg,.lpage svg{color:var(--ink3)}
 .crumbs{display:flex;align-items:center;gap:2px;min-width:0;font-size:12px}
 .crumbs .proj{color:var(--ink2);padding:0 4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}

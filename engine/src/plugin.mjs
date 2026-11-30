@@ -30,7 +30,7 @@ import { searchPhotos, photoUsed, illustrate, envKey, saveEnv } from './images.m
 const BODY_LIMIT = 40 * 1024 * 1024;
 
 const EDITOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../editor');
-const ASSETS = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/editor.js': ['editor.js', 'text/javascript'], '/editor.css': ['editor.css', 'text/css'], '/desktop-only.js': ['desktop-only.js', 'text/javascript'] };
+const ASSETS = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/editor.js': ['editor.js', 'text/javascript'], '/editor.css': ['editor.css', 'text/css'], '/desktop-only.js': ['desktop-only.js', 'text/javascript'], '/tovi-avatar.png': ['assets/tovi-avatar.png', 'image/png'] };
 // Libraries the editor uses come from Tovi's own install (never a public CDN at runtime: this page can change code).
 const require_ = createRequire(import.meta.url);
 const VENDOR = { '/vendor/html-to-image.js': path.join(path.dirname(require_.resolve('html-to-image/package.json')), 'dist/html-to-image.js') };
@@ -95,7 +95,7 @@ export async function createKerf(webRoot) {
           if (route === '/' || route === '/index.html') touchRecent(webRoot, `http://${req.headers.host}/__kerf/`, PROJECTS_DIR);
           res.setHeader('Content-Type', ASSETS[route][1]);
           res.setHeader('Cache-Control', 'no-store');
-          return res.end(fs.readFileSync(path.join(EDITOR, ASSETS[route][0]), 'utf8'));
+          return res.end(fs.readFileSync(path.join(EDITOR, ASSETS[route][0]), /^image\//.test(ASSETS[route][1]) ? undefined : 'utf8'));
         }
         if (req.method === 'GET' && VENDOR[route]) {
           res.setHeader('Content-Type', 'text/javascript');

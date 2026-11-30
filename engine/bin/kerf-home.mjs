@@ -252,11 +252,13 @@ process.on('SIGINT', () => { stopAll(); process.exit(0); });
 process.on('SIGTERM', () => { stopAll(); process.exit(0); });
 
 // Phones get a short "open Tovi on a bigger screen" note instead (same check as the editor's).
+const MASCOT = 'data:image/png;base64,' + fs.readFileSync(fileURLToPath(new URL('../editor/assets/tovi-avatar.png', import.meta.url))).toString('base64');
 const DESKTOP_ONLY = fs.readFileSync(fileURLToPath(new URL('../editor/desktop-only.js', import.meta.url)), 'utf8');
 
 const PAGE = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><script>${DESKTOP_ONLY}</script><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tovi</title>
+<link rel="icon" href="${MASCOT}">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap">
 <style>
 :root{--canvas:#1C1C1C;--panel:#242424;--raised:#2F2F2F;--line:#3C3C3C;--ink:#EEEEEE;--ink2:#B3B3B3;--ink3:#8E8E8E;--select:#F2F1EE;--onSelect:#121212;--logoA:#9D80E6;--logoB:#B9A2F2;--intent:#B9A2F2;--danger:#F06A5F;--ok:#6FD39A;--hi:255,255,255;--menu:#1F1F1F;color-scheme:dark}
@@ -378,27 +380,29 @@ main{padding:28px 40px 72px;max-width:1280px}
 .seg.vt button{width:30px;padding:0;color:var(--ink3)}
 .seg.vt button.on{color:var(--ink)}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:24px}
-.proj{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;height:auto;padding:0;border-radius:12px;overflow:hidden;background:var(--panel);box-shadow:inset 0 0 0 1px rgba(var(--hi),.08);color:var(--ink);text-align:left;white-space:normal;font:inherit;transition:box-shadow .16s cubic-bezier(.2,0,0,1)}
-/* Hover: no drop shadow, just a slightly firmer edge (and the preview lifts a touch). */
-.proj:hover{box-shadow:inset 0 0 0 1px rgba(var(--hi),.14)}
-.proj:focus-visible{outline:none;box-shadow:inset 0 0 0 2px #2B66D9}
-.shot{position:relative;display:block;aspect-ratio:16/10;background:rgba(var(--hi),.035);border-bottom:1px solid rgba(var(--hi),.07);overflow:hidden}
-.shot img{position:absolute;left:12%;right:12%;top:12%;width:76%;height:auto;min-height:80%;border-radius:6px 6px 0 0;object-fit:cover;object-position:top;box-shadow:0 0 0 1px rgba(var(--hi),.08),0 6px 20px rgba(0,0,0,.35);transition:translate .2s cubic-bezier(.2,0,0,1)}
-.proj:hover .shot img{translate:0 -3px}
-.shot .ph{position:absolute;inset:0;display:grid;place-items:center;opacity:.2;filter:grayscale(1)}
-.info{display:flex;align-items:center;gap:10px;padding:12px 14px 13px}
-.info .ic{flex:0 0 auto;width:20px;height:20px;border-radius:5px;display:grid;place-items:center;background:rgba(var(--hi),.08)}
+.proj{position:relative;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;height:auto;padding:0;border-radius:12px;overflow:hidden;background:var(--panel);box-shadow:none;color:var(--ink);text-align:left;white-space:normal;font:inherit;transition:box-shadow .16s cubic-bezier(.2,0,0,1)}
+/* Like Figma's file cards: the picture fills the top, a hairline under it, name and time below. No drop shadows;
+   hover only firms up the edge. The edge is drawn on top so the full-bleed picture can't cover it. */
+.proj::after{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(var(--hi),.1);pointer-events:none;transition:box-shadow .16s cubic-bezier(.2,0,0,1)}
+.proj:hover::after{box-shadow:inset 0 0 0 1px rgba(var(--hi),.2)}
+.proj:focus-visible{outline:none}.proj:focus-visible::after{box-shadow:inset 0 0 0 2px #2B66D9}
+.shot{position:relative;display:block;aspect-ratio:16/9;background:rgba(var(--hi),.035);border-bottom:1px solid rgba(var(--hi),.1);overflow:hidden}
+.shot>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
+.shot .ph{position:absolute;inset:0;display:grid;place-items:center;opacity:.55}
+.info{display:flex;align-items:center;gap:12px;padding:16px 16px 17px 18px}
+.info .ic{flex:0 0 auto;width:24px;height:24px;display:grid;place-items:center}
 .info .tx{display:flex;flex-direction:column;min-width:0;flex:1}
-.info b{font-weight:600;font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.info .when{color:var(--ink3);font-size:12px;line-height:17px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.info b{font-weight:500;font-size:14px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.info .when{color:var(--ink3);font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .info .when i{font-style:normal;color:var(--ok)}
 .info .when i::before{content:'';display:inline-block;width:6px;height:6px;margin:0 5px 1px 0;border-radius:50%;background:currentColor}
 .grid.list{display:flex;flex-direction:column;gap:0;border-radius:12px;box-shadow:inset 0 0 0 1px rgba(var(--hi),.08);overflow:hidden}
+.grid.list .proj::after{content:none}
 .grid.list .proj{flex-direction:row;align-items:center;border-radius:0;background:transparent;box-shadow:none;border-bottom:1px solid rgba(var(--hi),.06)}
 .grid.list .proj:last-child{border-bottom:0}
 .grid.list .proj:hover{background:rgba(var(--hi),.03)}
 .grid.list .shot{flex:0 0 96px;width:96px;margin:8px 0 8px 10px;border:0;border-radius:6px}
-.grid.list .shot img{inset:0;left:0;top:0;width:100%;height:100%;border-radius:6px;box-shadow:none}
+.grid.list .shot>img{inset:0;left:0;top:0;width:100%;height:100%;border-radius:6px;box-shadow:none}
 .grid.list .info .ic{display:none}
 .empty{padding:64px 24px;border:0;text-align:center;color:var(--ink3)}
 .empty b{display:block;margin-bottom:6px;color:var(--ink);font-size:15px;font-weight:600}
@@ -696,8 +700,9 @@ async function poll(){
 }
 const ago=t=>{const s=(Date.now()-t)/1000;return s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':s<86400*30?Math.round(s/86400)+' d ago':new Date(t).toLocaleDateString()};
 // Cards like Figma's: the app framed on a quiet backdrop, then a small mark, the name and when it was opened.
-const LOGO='<svg width="44" height="44" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="5.5" height="10" rx="1.5" fill="currentColor"/><rect x="8.5" y="3" width="5.5" height="10" rx="1.5" fill="currentColor"/></svg>';
-const MARK='<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="5.5" height="10" rx="1.5" style="fill:var(--logoA)"/><rect x="8.5" y="3" width="5.5" height="10" rx="1.5" style="fill:var(--logoB)"/></svg>';
+const MASCOT_SRC='${MASCOT}';
+const LOGO='<img src="'+MASCOT_SRC+'" width="56" height="51" alt="">';
+const MARK='<img src="'+MASCOT_SRC+'" width="22" height="20" alt="">';
 const nm=p=>p.name||String(p.source).split('/').filter(Boolean).pop();
 function card(p){return '<div class="proj" role="button" tabindex="0" data-id="'+esc(p.id)+'" data-src="'+esc(p.source)+'"'+(p.url?' data-url="'+esc(p.url)+'"':'')+' title="'+esc(p.source)+'"><span class="shot"><span class="ph">'+LOGO+'</span>'+(p.thumb?'<img src="/api/thumb?id='+encodeURIComponent(p.id)+'&t='+p.thumb+'" alt="" loading="lazy" onerror="this.remove()">':'')+'</span><span class="info"><span class="ic">'+MARK+'</span><span class="tx"><b>'+esc(nm(p))+'</b><span class="when">'+(p.url?'<i>Running</i> · ':'')+'Opened '+ago(p.at)+'</span></span><button class="more" data-more aria-label="More options for '+esc(nm(p))+'" aria-haspopup="menu" title="More"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></span></div>'}
 function renderList(){
