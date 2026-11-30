@@ -390,7 +390,7 @@ main{padding:28px 40px 72px;max-width:1280px}
 .shot>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
 .shot .ph{position:absolute;inset:0;display:grid;place-items:center;opacity:.55}
 .shot .ph img{display:block;width:auto;height:48px}
-/* Footer: 56px tall like Figma's (12 + two 16px lines + 12), icon, name and time, the owner's picture on the right. */
+/* Footer: 56px tall like Figma's (12 + two 16px lines + 12): the owner's picture, name and time; the menu on hover. */
 .info{position:relative;display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 16px}
 .info .ic{flex:0 0 auto;display:grid;place-items:center}
 .info .ic img{display:block;width:auto;height:16px}
@@ -436,14 +436,12 @@ input:focus,select:focus{border-color:rgba(43,102,217,.75);box-shadow:0 0 0 3px 
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 /* Card ⋯ button: shows on hover or keyboard focus, like Figma's file cards. */
 .proj{cursor:pointer}
-.info .who{flex:0 0 auto;transition:opacity .12s}
-.proj:hover .who,.proj:focus-within .who{opacity:0}
 .info .more{position:absolute;right:14px;top:50%;margin-top:-14px;width:28px;height:28px;padding:0;border-radius:7px;background:transparent;color:var(--ink3);opacity:0;transition:opacity .12s}
 .proj:hover .more,.proj:focus-within .more,.more[aria-expanded="true"]{opacity:1}
 .info .more:hover{background:rgba(var(--hi),.08);color:var(--ink)}
 .mren{display:flex;flex-direction:column;gap:6px;padding:6px}
 .mren input{height:32px;border-radius:7px;font-size:13px}
-@media (hover:none){.info .more{opacity:1}.info .who{display:none}}
+@media (hover:none){.info .more{opacity:1}}
 /* Settings, laid out like Wonder's: a centred column, horizontal tabs (Account, AI, Appearance, About),
    grouped cards where each row has its label and note on the left and its control on the right. */
 #v-settings{max-width:680px;width:100%;margin:0 auto;gap:20px}
@@ -709,7 +707,7 @@ const MASCOT_SRC='${MASCOT}';
 const LOGO='<img src="'+MASCOT_SRC+'" width="59" height="48" alt="">';
 const MARK='<img src="'+MASCOT_SRC+'" width="24" height="20" alt="">';
 const nm=p=>p.name||String(p.source).split('/').filter(Boolean).pop();
-function card(p){return '<div class="proj" role="button" tabindex="0" data-id="'+esc(p.id)+'" data-src="'+esc(p.source)+'"'+(p.url?' data-url="'+esc(p.url)+'"':'')+' title="'+esc(p.source)+'"><span class="shot"><span class="ph">'+LOGO+'</span>'+(p.thumb?'<img src="/api/thumb?id='+encodeURIComponent(p.id)+'&t='+p.thumb+'" alt="" loading="lazy" onerror="this.remove()">':'')+'</span><span class="info"><span class="ic">'+MARK+'</span><span class="tx"><b>'+esc(nm(p))+'</b><span class="when">'+(p.url?'<i>Running</i> · ':'')+'Opened '+ago(p.at)+'</span></span>'+(ME_AV?'<span class="av who" aria-hidden="true">'+ME_AV+'</span>':'')+'<button class="more" data-more aria-label="More options for '+esc(nm(p))+'" aria-haspopup="menu" title="More"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></span></div>'}
+function card(p){return '<div class="proj" role="button" tabindex="0" data-id="'+esc(p.id)+'" data-src="'+esc(p.source)+'"'+(p.url?' data-url="'+esc(p.url)+'"':'')+' title="'+esc(p.source)+'"><span class="shot"><span class="ph">'+LOGO+'</span>'+(p.thumb?'<img src="/api/thumb?id='+encodeURIComponent(p.id)+'&t='+p.thumb+'" alt="" loading="lazy" onerror="this.remove()">':'')+'</span><span class="info">'+(ME_AV?'<span class="av who" aria-hidden="true">'+ME_AV+'</span>':'<span class="ic">'+MARK+'</span>')+'<span class="tx"><b>'+esc(nm(p))+'</b><span class="when">'+(p.url?'<i>Running</i> · ':'')+'Opened '+ago(p.at)+'</span></span>'+'<button class="more" data-more aria-label="More options for '+esc(nm(p))+'" aria-haspopup="menu" title="More"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></span></div>'}
 function renderList(){
   if(!$('recent'))return;
   const has=LIST.length;$('ptools').hidden=!has;
