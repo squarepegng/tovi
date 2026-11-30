@@ -252,7 +252,7 @@ process.on('SIGINT', () => { stopAll(); process.exit(0); });
 process.on('SIGTERM', () => { stopAll(); process.exit(0); });
 
 // Phones get a short "open Tovi on a bigger screen" note instead (same check as the editor's).
-const MASCOT = 'data:image/png;base64,' + fs.readFileSync(fileURLToPath(new URL('../editor/assets/tovi-avatar.png', import.meta.url))).toString('base64');
+const MASCOT = 'data:image/png;base64,' + fs.readFileSync(fileURLToPath(new URL('../editor/assets/tovi-logo.png', import.meta.url))).toString('base64');
 const DESKTOP_ONLY = fs.readFileSync(fileURLToPath(new URL('../editor/desktop-only.js', import.meta.url)), 'utf8');
 
 const PAGE = `<!doctype html>
@@ -389,8 +389,10 @@ main{padding:28px 40px 72px;max-width:1280px}
 .shot{position:relative;display:block;aspect-ratio:16/9;background:rgba(var(--hi),.035);border-bottom:1px solid rgba(var(--hi),.1);overflow:hidden}
 .shot>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:top}
 .shot .ph{position:absolute;inset:0;display:grid;place-items:center;opacity:.55}
+.shot .ph img{display:block;width:auto;height:48px}
 .info{display:flex;align-items:center;gap:12px;padding:16px 16px 17px 18px}
-.info .ic{flex:0 0 auto;width:24px;height:24px;display:grid;place-items:center}
+.info .ic{flex:0 0 auto;display:grid;place-items:center}
+.info .ic img{display:block;width:auto;height:20px}
 .info .tx{display:flex;flex-direction:column;min-width:0;flex:1}
 .info b{font-weight:500;font-size:14px;line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .info .when{color:var(--ink3);font-size:13px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -701,8 +703,8 @@ async function poll(){
 const ago=t=>{const s=(Date.now()-t)/1000;return s<60?'just now':s<3600?Math.round(s/60)+' min ago':s<86400?Math.round(s/3600)+' h ago':s<86400*30?Math.round(s/86400)+' d ago':new Date(t).toLocaleDateString()};
 // Cards like Figma's: the app framed on a quiet backdrop, then a small mark, the name and when it was opened.
 const MASCOT_SRC='${MASCOT}';
-const LOGO='<img src="'+MASCOT_SRC+'" width="56" height="51" alt="">';
-const MARK='<img src="'+MASCOT_SRC+'" width="22" height="20" alt="">';
+const LOGO='<img src="'+MASCOT_SRC+'" width="59" height="48" alt="">';
+const MARK='<img src="'+MASCOT_SRC+'" width="24" height="20" alt="">';
 const nm=p=>p.name||String(p.source).split('/').filter(Boolean).pop();
 function card(p){return '<div class="proj" role="button" tabindex="0" data-id="'+esc(p.id)+'" data-src="'+esc(p.source)+'"'+(p.url?' data-url="'+esc(p.url)+'"':'')+' title="'+esc(p.source)+'"><span class="shot"><span class="ph">'+LOGO+'</span>'+(p.thumb?'<img src="/api/thumb?id='+encodeURIComponent(p.id)+'&t='+p.thumb+'" alt="" loading="lazy" onerror="this.remove()">':'')+'</span><span class="info"><span class="ic">'+MARK+'</span><span class="tx"><b>'+esc(nm(p))+'</b><span class="when">'+(p.url?'<i>Running</i> · ':'')+'Opened '+ago(p.at)+'</span></span><button class="more" data-more aria-label="More options for '+esc(nm(p))+'" aria-haspopup="menu" title="More"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button></span></div>'}
 function renderList(){
