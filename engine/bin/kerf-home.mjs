@@ -251,8 +251,11 @@ async function route(req, res) {
 process.on('SIGINT', () => { stopAll(); process.exit(0); });
 process.on('SIGTERM', () => { stopAll(); process.exit(0); });
 
+// Phones get a short "open Tovi on a bigger screen" note instead (same check as the editor's).
+const DESKTOP_ONLY = fs.readFileSync(fileURLToPath(new URL('../editor/desktop-only.js', import.meta.url)), 'utf8');
+
 const PAGE = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8"><script>${DESKTOP_ONLY}</script><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Tovi</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap">
 <style>

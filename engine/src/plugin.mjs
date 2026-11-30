@@ -30,7 +30,7 @@ import { searchPhotos, photoUsed, illustrate, envKey, saveEnv } from './images.m
 const BODY_LIMIT = 40 * 1024 * 1024;
 
 const EDITOR = path.join(path.dirname(fileURLToPath(import.meta.url)), '../editor');
-const ASSETS = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/editor.js': ['editor.js', 'text/javascript'], '/editor.css': ['editor.css', 'text/css'] };
+const ASSETS = { '/': ['index.html', 'text/html; charset=utf-8'], '/index.html': ['index.html', 'text/html; charset=utf-8'], '/editor.js': ['editor.js', 'text/javascript'], '/editor.css': ['editor.css', 'text/css'], '/desktop-only.js': ['desktop-only.js', 'text/javascript'] };
 // Libraries the editor uses come from Tovi's own install (never a public CDN at runtime: this page can change code).
 const require_ = createRequire(import.meta.url);
 const VENDOR = { '/vendor/html-to-image.js': path.join(path.dirname(require_.resolve('html-to-image/package.json')), 'dist/html-to-image.js') };
